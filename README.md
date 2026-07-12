@@ -6,8 +6,10 @@ Portable local platform bootstrap for a multi-environment workflow built around:
 - Git tags and versions for promotion
 - local `dev`, `test`, `stage`, and `prod-sim` namespaces
 - Argo CD for GitOps bootstrapping
+- Rancher for cluster and workload visualization
 - MetalLB for `LoadBalancer` services inside the local cluster
 - configurable k3d server/agent counts for local scheduling capacity
+- a pinned k3s version that stays compatible with the bundled Rancher install
 
 ## Repo layout
 
@@ -51,6 +53,7 @@ Prerequisites:
 
 - `terraform`
 - `kubectl`
+- `helm`
 - `k3d`
 - `mkcert`
 - Docker running locally
@@ -97,8 +100,14 @@ Argo CD is published through ingress with a locally trusted certificate at:
 
 - `https://argocd.localtest.me:8443`
 
+Rancher is also published through ingress with a locally trusted certificate at:
+
+- `https://rancher.localtest.me:8443`
+
 `localtest.me` resolves to `127.0.0.1`, so you do not need to edit your hosts file for that hostname.
-The bootstrap flow uses `mkcert` to install a local development CA and generate the TLS certificate used by the Argo CD ingress.
+The bootstrap flow uses `mkcert` to install a local development CA and generate the TLS certificates used by the Argo CD and Rancher ingresses.
+
+Rancher is installed with a local bootstrap password of `admin`. After the first login, Rancher will prompt you to set a new password inside the UI.
 
 ## Service exposure options
 
@@ -115,7 +124,7 @@ Notes:
 - If you want app manifests managed by Argo CD to be directly reachable without an ingress, prefer `type: LoadBalancer`.
 - The default MetalLB pool is derived automatically from the k3d Docker network and uses the `.240-.250` range on that subnet.
 - If that range conflicts with your machine, set `metallb_ip_range` in `terraform/environments/local/terraform.tfvars`.
-- The local Terraform environment defaults to `server_count = 1` and `agent_count = 4`.
+- The local Terraform environment defaults to `server_count = 1`, `agent_count = 4`, and `k3s_image = "rancher/k3s:v1.33.3-k3s1"`.
 
 ## Multi-app model
 

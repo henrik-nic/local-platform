@@ -8,6 +8,11 @@ variable "server_count" {
   description = "Number of k3d server nodes to create."
 }
 
+variable "k3s_image" {
+  type        = string
+  description = "Pinned k3s image used for the local k3d cluster."
+}
+
 variable "agent_count" {
   type        = number
   description = "Number of k3d agent nodes to create."
@@ -36,6 +41,26 @@ variable "argocd_host" {
 variable "argocd_tls_secret_name" {
   type        = string
   description = "TLS secret name used by the Argo CD ingress."
+}
+
+variable "cert_manager_version" {
+  type        = string
+  description = "cert-manager version to install for local platform services that require certificates."
+}
+
+variable "rancher_version" {
+  type        = string
+  description = "Rancher Helm chart version to install."
+}
+
+variable "rancher_host" {
+  type        = string
+  description = "Hostname used to reach the Rancher UI through ingress."
+}
+
+variable "rancher_tls_secret_name" {
+  type        = string
+  description = "TLS secret name used by the Rancher ingress."
 }
 
 variable "metallb_version" {

@@ -10,6 +10,12 @@ variable "server_count" {
   default     = 1
 }
 
+variable "k3s_image" {
+  type        = string
+  description = "Pinned k3s image used for the local k3d cluster."
+  default     = "rancher/k3s:v1.33.3-k3s1"
+}
+
 variable "agent_count" {
   type        = number
   description = "Number of k3d agent nodes to create."
@@ -21,6 +27,8 @@ variable "namespaces" {
   description = "Namespaces to create in the local cluster."
   default = [
     "argocd",
+    "cert-manager",
+    "cattle-system",
     "local-dev",
     "local-test",
     "local-staging",
@@ -55,6 +63,30 @@ variable "argocd_tls_secret_name" {
   type        = string
   description = "TLS secret name used by the Argo CD ingress."
   default     = "argocd-server-tls"
+}
+
+variable "cert_manager_version" {
+  type        = string
+  description = "cert-manager version to install."
+  default     = "v1.18.2"
+}
+
+variable "rancher_version" {
+  type        = string
+  description = "Rancher Helm chart version to install."
+  default     = "2.12.1"
+}
+
+variable "rancher_host" {
+  type        = string
+  description = "Hostname used to reach the Rancher UI through ingress."
+  default     = "rancher.localtest.me"
+}
+
+variable "rancher_tls_secret_name" {
+  type        = string
+  description = "TLS secret name used by the Rancher ingress."
+  default     = "tls-rancher-ingress"
 }
 
 variable "metallb_version" {

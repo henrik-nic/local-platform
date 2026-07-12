@@ -1,16 +1,34 @@
 resource "null_resource" "k3d_cluster" {
+  triggers = {
+    cluster_name = var.cluster_name
+    k3s_image    = var.k3s_image
+  }
+
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
 
     command = <<SCRIPT
-set -e
+set -euo pipefail
 
 CLUSTER_NAME="${var.cluster_name}"
+K3S_IMAGE="${var.k3s_image}"
+DESIRED_K8S_VERSION="$${K3S_IMAGE##*:}"
+DESIRED_K8S_VERSION="$${DESIRED_K8S_VERSION/-k3s/+k3s}"
+
+if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
+  CURRENT_K8S_VERSION="$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}' 2>/dev/null || true)"
+
+  if [ "$${CURRENT_K8S_VERSION}" != "$${DESIRED_K8S_VERSION}" ]; then
+    echo "Recreating cluster $${CLUSTER_NAME} to use Kubernetes $${DESIRED_K8S_VERSION} instead of $${CURRENT_K8S_VERSION:-unknown}."
+    k3d cluster delete "$${CLUSTER_NAME}"
+  fi
+fi
 
 if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   k3d registry create local-registry --port 5001 || true
 
   k3d cluster create "$${CLUSTER_NAME}" \
+    --image "$${K3S_IMAGE}" \
     --servers ${var.server_count} \
     --agents ${var.agent_count} \
     --registry-use k3d-local-registry:5000 \
@@ -23,6 +41,10 @@ SCRIPT
 
 resource "null_resource" "namespaces" {
   depends_on = [null_resource.k3d_cluster]
+
+  triggers = {
+    cluster_instance = null_resource.k3d_cluster.id
+  }
 
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
@@ -41,9 +63,10 @@ resource "null_resource" "metallb" {
   depends_on = [null_resource.k3d_cluster]
 
   triggers = {
-    cluster_name      = var.cluster_name
-    metallb_version   = var.metallb_version
-    metallb_ip_range  = var.metallb_ip_range
+    cluster_instance = null_resource.k3d_cluster.id
+    cluster_name     = var.cluster_name
+    metallb_version  = var.metallb_version
+    metallb_ip_range = var.metallb_ip_range
   }
 
   provisioner "local-exec" {
@@ -98,6 +121,10 @@ SCRIPT
 resource "null_resource" "argocd" {
   depends_on = [null_resource.namespaces, null_resource.metallb]
 
+  triggers = {
+    cluster_instance = null_resource.k3d_cluster.id
+  }
+
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
 
@@ -114,8 +141,43 @@ SCRIPT
   }
 }
 
+resource "null_resource" "cert_manager" {
+  depends_on = [null_resource.namespaces]
+
+  triggers = {
+    cluster_instance     = null_resource.k3d_cluster.id
+    cert_manager_version = var.cert_manager_version
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+kubectl apply -f "https://github.com/cert-manager/cert-manager/releases/download/${var.cert_manager_version}/cert-manager.yaml"
+
+kubectl wait --for=condition=Available deployment/cert-manager \
+  -n cert-manager \
+  --timeout=300s
+
+kubectl wait --for=condition=Available deployment/cert-manager-webhook \
+  -n cert-manager \
+  --timeout=300s
+
+kubectl wait --for=condition=Available deployment/cert-manager-cainjector \
+  -n cert-manager \
+  --timeout=300s
+SCRIPT
+  }
+}
+
 resource "null_resource" "argocd_tls" {
   depends_on = [null_resource.argocd]
+
+  triggers = {
+    argocd_instance = null_resource.argocd.id
+  }
 
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
@@ -142,8 +204,50 @@ SCRIPT
   }
 }
 
+resource "null_resource" "rancher_tls" {
+  depends_on = [null_resource.cert_manager]
+
+  triggers = {
+    cert_manager_instance = null_resource.cert_manager.id
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+CERT_DIR="$(mktemp -d)"
+trap 'rm -rf "$${CERT_DIR}"' EXIT
+
+mkcert -install
+mkcert \
+  -cert-file "$${CERT_DIR}/tls.crt" \
+  -key-file "$${CERT_DIR}/tls.key" \
+  "${var.rancher_host}"
+
+kubectl create secret tls ${var.rancher_tls_secret_name} \
+  -n cattle-system \
+  --cert="$${CERT_DIR}/tls.crt" \
+  --key="$${CERT_DIR}/tls.key" \
+  --dry-run=client \
+  -o yaml | kubectl apply -f -
+
+kubectl create secret generic tls-ca \
+  -n cattle-system \
+  --from-file=cacerts.pem="$(mkcert -CAROOT)/rootCA.pem" \
+  --dry-run=client \
+  -o yaml | kubectl apply -f -
+SCRIPT
+  }
+}
+
 resource "null_resource" "quotas_and_limits" {
   depends_on = [null_resource.namespaces]
+
+  triggers = {
+    cluster_instance = null_resource.k3d_cluster.id
+  }
 
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]
@@ -186,8 +290,49 @@ SCRIPT
   }
 }
 
+resource "null_resource" "rancher" {
+  depends_on = [null_resource.cert_manager, null_resource.rancher_tls]
+
+  triggers = {
+    cert_manager_instance   = null_resource.cert_manager.id
+    rancher_tls_instance    = null_resource.rancher_tls.id
+    rancher_version         = var.rancher_version
+    rancher_host            = var.rancher_host
+    rancher_tls_secret_name = var.rancher_tls_secret_name
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+helm repo add rancher-stable https://releases.rancher.com/server-charts/stable >/dev/null 2>&1 || true
+helm repo update rancher-stable
+
+helm upgrade --install rancher rancher-stable/rancher \
+  --namespace cattle-system \
+  --create-namespace \
+  --version "${var.rancher_version}" \
+  --wait \
+  --set hostname="${var.rancher_host}" \
+  --set bootstrapPassword=admin \
+  --set ingress.tls.source=secret \
+  --set privateCA=true \
+  --set replicas=1
+
+kubectl rollout status deployment/rancher -n cattle-system --timeout=600s
+SCRIPT
+  }
+}
+
 resource "null_resource" "argocd_ingress" {
   depends_on = [null_resource.argocd, null_resource.argocd_tls]
+
+  triggers = {
+    argocd_instance     = null_resource.argocd.id
+    argocd_tls_instance = null_resource.argocd_tls.id
+  }
 
   provisioner "local-exec" {
     interpreter = ["/bin/bash", "-c"]

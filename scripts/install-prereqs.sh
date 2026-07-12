@@ -8,7 +8,7 @@ fi
 
 if ! command -v apt-get >/dev/null 2>&1; then
   echo "This installer currently supports apt-based Linux environments only." >&2
-  echo "Please install docker, terraform, kubectl, k3d, mkcert, and libnss3-tools manually." >&2
+  echo "Please install docker, terraform, kubectl, helm, k3d, mkcert, and libnss3-tools manually." >&2
   exit 1
 fi
 
@@ -29,11 +29,18 @@ if ! command -v terraform >/dev/null 2>&1; then
     sudo tee /etc/apt/sources.list.d/hashicorp.list >/dev/null
 fi
 
+if ! command -v helm >/dev/null 2>&1; then
+  curl -fsSL https://baltocdn.com/helm/signing.asc | \
+    sudo gpg --dearmor -o /usr/share/keyrings/helm.gpg
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" | \
+    sudo tee /etc/apt/sources.list.d/helm-stable-debian.list >/dev/null
+fi
+
 if ! command -v mkcert >/dev/null 2>&1; then
   sudo apt-get install -y mkcert
 fi
 
-if ! command -v kubectl >/dev/null 2>&1 || ! command -v terraform >/dev/null 2>&1; then
+if ! command -v kubectl >/dev/null 2>&1 || ! command -v terraform >/dev/null 2>&1 || ! command -v helm >/dev/null 2>&1; then
   sudo apt-get update
 fi
 
@@ -43,6 +50,10 @@ fi
 
 if ! command -v terraform >/dev/null 2>&1; then
   sudo apt-get install -y terraform
+fi
+
+if ! command -v helm >/dev/null 2>&1; then
+  sudo apt-get install -y helm
 fi
 
 if ! command -v k3d >/dev/null 2>&1; then
