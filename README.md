@@ -1,15 +1,36 @@
 # local-platform
 
-Portable local platform bootstrap for a multi-environment workflow built around:
+`local-platform` is a reusable local Kubernetes platform for development, testing, and GitOps workflows.
 
-- one or many application repos
-- Git tags and versions for promotion
-- local `dev`, `test`, `stage`, and `prod-sim` namespaces
-- Argo CD for GitOps bootstrapping
-- Rancher for cluster and workload visualization
-- MetalLB for `LoadBalancer` services inside the local cluster
-- configurable k3d server/agent counts for local scheduling capacity
-- a pinned k3s version that stays compatible with the bundled Rancher install
+It creates a local `k3d` cluster, installs shared platform services, and gives you a repeatable way to run one or many application repositories on the same machine.
+
+## What this platform includes
+
+- `k3d` for the local Kubernetes cluster
+- `Argo CD` for GitOps deployments
+- `Rancher` for cluster and workload visualization
+- `MetalLB` for local `LoadBalancer` services
+- `Traefik` from k3s for ingress routing
+- local TLS certificates generated with `mkcert`
+- pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`
+
+## Who this is for
+
+Use this repo if you want:
+
+- a local Kubernetes platform that can host multiple apps
+- a local GitOps workflow with Argo CD
+- a visual cluster UI with Rancher
+- stable local URLs for apps and platform services
+- a repeatable bootstrap that another developer can run on a new machine
+
+## High-level flow
+
+1. Bootstrap the local platform.
+2. Open Rancher to inspect the cluster.
+3. Open Argo CD to manage GitOps applications.
+4. Scaffold one or more apps into `gitops/apps/`.
+5. Deploy app manifests through Argo CD or use the local helper scripts for faster dev testing.
 
 ## Repo layout
 
@@ -21,16 +42,20 @@ local-platform/
       test/
       stage/
       prod/
+    templates/
+      app/
   scripts/
-    create-app.sh
-    build-app-image.sh
-    deploy-app-dev.sh
-    apply-app-tls.sh
     install-prereqs.sh
     bootstrap-local.sh
     start-local.sh
     stop-local.sh
     destroy-local.sh
+    create-app.sh
+    create-argocd-repo-secret.sh
+    build-app-image.sh
+    deploy-app-dev.sh
+    verify-app-deployment.sh
+    apply-app-tls.sh
   terraform/
     environments/
       local/
@@ -38,124 +63,187 @@ local-platform/
       local_platform/
 ```
 
-## What lives where
+## Important folders
 
-- `terraform/modules/local_platform`: reusable local cluster bootstrap logic
-- `terraform/environments/local`: the machine-specific entrypoint for your local platform
-- `gitops/environments/*`: placeholders for per-environment Argo CD apps/manifests
-- `gitops/templates/app`: reusable templates for scaffolding a new app
-- `gitops/apps/<app-name>`: per-app Kubernetes manifests and overlays
-- `scripts/bootstrap-local.sh`: one-command bootstrap for a fresh machine
+- `terraform/modules/local_platform`: shared bootstrap logic for the cluster and platform services
+- `terraform/environments/local`: the local machine entrypoint for Terraform
+- `gitops/environments/*`: Argo CD `Application` manifests by environment
+- `gitops/templates/app`: templates used when scaffolding a new app
+- `gitops/apps/<app-name>`: Kubernetes base and overlays for each app
+- `scripts/`: helper commands for bootstrapping, app scaffolding, local deploys, and verification
 
-## Clone and run on another machine
+## Prerequisites
 
-Prerequisites:
+You need:
 
+- Docker
 - `terraform`
 - `kubectl`
 - `helm`
 - `k3d`
 - `mkcert`
-- Docker running locally
 
-Then run:
+Notes:
+
+- `scripts/install-prereqs.sh` currently targets apt-based Linux environments.
+- On macOS, install the tools yourself, then run the bootstrap scripts.
+- `mkcert` is used so local HTTPS works without browser certificate warnings after trust is installed.
+
+## Quick start
+
+Bootstrap the platform:
 
 ```bash
 cd local-platform
-./scripts/install-prereqs.sh
 ./scripts/bootstrap-local.sh
 ```
 
-That will initialize Terraform in `terraform/environments/local` and apply the local platform bootstrap.
+That command:
 
-To pause the local platform without deleting state:
+- initializes Terraform in `terraform/environments/local`
+- creates or recreates the local `k3d` cluster
+- installs MetalLB, cert-manager, Argo CD, and Rancher
+- creates the local namespaces
+- configures local TLS for the platform UIs
 
-```bash
-cd local-platform
-./scripts/stop-local.sh
-```
+## Start, stop, and destroy
 
-To resume it later:
+Start an existing stopped platform:
 
 ```bash
 cd local-platform
 ./scripts/start-local.sh
 ```
 
-To tear everything down and reset the local platform:
+Stop the platform without deleting state:
+
+```bash
+cd local-platform
+./scripts/stop-local.sh
+```
+
+Destroy the platform completely:
 
 ```bash
 cd local-platform
 ./scripts/destroy-local.sh
 ```
 
-## Local access without port-forwarding
+Use `destroy-local.sh` when you want a full reset of the cluster, registry, and Terraform-managed platform resources.
 
-The local cluster exposes the k3d load balancer on:
+## URLs after bootstrap
+
+The k3d load balancer is exposed on:
 
 - `http://localhost:8080`
 - `https://localhost:8443`
 
-Argo CD is published through ingress with a locally trusted certificate at:
+Platform UIs:
 
-- `https://argocd.localtest.me:8443`
+- Argo CD: `https://argocd.localtest.me:8443`
+- Rancher: `https://rancher.localtest.me:8443`
 
-Rancher is also published through ingress with a locally trusted certificate at:
+Why these hostnames work:
 
-- `https://rancher.localtest.me:8443`
+- `localtest.me` resolves to `127.0.0.1`
+- no manual `/etc/hosts` edit is required
+- `mkcert` provides locally trusted certificates for the HTTPS endpoints
 
-`localtest.me` resolves to `127.0.0.1`, so you do not need to edit your hosts file for that hostname.
-The bootstrap flow uses `mkcert` to install a local development CA and generate the TLS certificates used by the Argo CD and Rancher ingresses.
+## First login
 
-Rancher is installed with a local bootstrap password of `admin`. After the first login, Rancher will prompt you to set a new password inside the UI.
+### Rancher
 
-## Service exposure options
+Open:
 
-This platform now boots MetalLB alongside k3d, which gives Argo CD applications a working Kubernetes `Service` of type `LoadBalancer`.
+```text
+https://rancher.localtest.me:8443
+```
 
-That means you have two supported exposure paths for local apps:
+Important:
+
+- Rancher may take a few minutes to become fully ready after the Helm release is installed.
+- The bootstrap password may be reset during troubleshooting or reinstallation.
+- If the login page says the current password is invalid, fetch or reset the live password from the cluster instead of assuming it is still the original default.
+
+### Argo CD
+
+Open:
+
+```text
+https://argocd.localtest.me:8443
+```
+
+This repo installs Argo CD and exposes it through Traefik ingress with local TLS.
+
+## Service exposure model
+
+Apps in this platform can be exposed in two main ways:
 
 - `Ingress` through Traefik on `localhost:8080` and `localhost:8443`
-- `LoadBalancer` services backed by a MetalLB IP from the k3d Docker network
+- `LoadBalancer` services backed by MetalLB
 
-Notes:
+Recommendations:
 
-- A plain `NodePort` service still works as normal inside k3d, but it is not usually the best fit for local GitOps apps because you then have to manage host-to-node port mappings yourself.
-- If you want app manifests managed by Argo CD to be directly reachable without an ingress, prefer `type: LoadBalancer`.
-- The default MetalLB pool is derived automatically from the k3d Docker network and uses the `.240-.250` range on that subnet.
-- If that range conflicts with your machine, set `metallb_ip_range` in `terraform/environments/local/terraform.tfvars`.
-- The local Terraform environment defaults to `server_count = 1`, `agent_count = 4`, and `k3s_image = "rancher/k3s:v1.33.3-k3s1"`.
+- prefer `Ingress` when you want hostname-based routing such as `app1-dev.localtest.me`
+- prefer `LoadBalancer` if an app should be reachable directly without ingress
+- avoid relying on `NodePort` unless you specifically want to manage host port mappings yourself
 
-## Multi-app model
+## Default local cluster settings
 
-This platform can host as many repos as the user wants.
+The local environment defaults to:
 
-Recommended pattern:
+- `cluster_name = "local"`
+- `server_count = 1`
+- `agent_count = 4`
+- `k3s_image = "rancher/k3s:v1.33.3-k3s1"`
 
-- One Git repository per app
-- One Argo CD repository secret per repo
-- One app scaffold under `gitops/apps/<app-name>`
-- One Argo CD `Application` manifest per app per environment
+Why the k3s image is pinned:
 
-For example, with 10 repos you would have:
+- Rancher has Kubernetes version compatibility requirements
+- this repo pins a Rancher-compatible k3s image so bootstrap stays repeatable
 
-- `gitops/apps/app1`
-- `gitops/apps/app2`
-- `gitops/apps/app3`
-- ...
+If you need to change these values, edit:
 
-Each app can point to a different GitHub repo, branch, and deploy key.
+- [terraform/environments/local/variables.tf](/Users/henrikjansson/GitHub/local-platform/terraform/environments/local/variables.tf:1)
+- `terraform/environments/local/terraform.tfvars` if you create one locally
+
+## Namespaces created by default
+
+The bootstrap creates:
+
+- `argocd`
+- `cert-manager`
+- `cattle-system`
+- `local-dev`
+- `local-test`
+- `local-staging`
+- `local-prod-sim`
+
+These application namespaces are intended to represent local versions of your delivery environments.
+
+## Working with multiple apps
+
+This platform is designed for multiple repositories.
+
+Recommended model:
+
+- one Git repository per application
+- one Argo CD repository secret per repository
+- one scaffold under `gitops/apps/<app-name>`
+- one Argo CD `Application` manifest per app per environment
+
+That means the platform repo stays focused on shared infrastructure, while each application keeps its own source code and release history.
 
 ## Add a new app
 
-Create the local Kubernetes and Argo CD scaffold:
+Create a scaffold:
 
 ```bash
 cd local-platform
 ./scripts/create-app.sh app1
 ```
 
-That creates:
+This creates:
 
 - `gitops/apps/app1/base`
 - `gitops/apps/app1/overlays/dev`
@@ -167,30 +255,18 @@ That creates:
 - `gitops/environments/stage/app1-application.yaml`
 - `gitops/environments/prod/app1-application.yaml`
 
-Before syncing with Argo CD, change these values in the generated application files:
+After scaffolding, update the generated Argo CD application manifests so they point at the correct repository, branch, and app path.
 
-- `gitops/environments/dev/<app-name>-application.yaml`
-- `gitops/environments/test/<app-name>-application.yaml`
-- `gitops/environments/stage/<app-name>-application.yaml`
-- `gitops/environments/prod/<app-name>-application.yaml`
-- `gitops/bootstrap/repo-access/argocd-repo-secret.template.yaml`
+## Add an Argo CD repository secret
 
-What to change:
-
-- Replace `git@github.com:your-org/your-app.git` with your own Git repository URL.
-- Keep `targetRevision: main` only if your default branch is actually `main`.
-- Replace `REPLACE_WITH_LOCAL_PRIVATE_KEY` with the private deploy key that can read your repo.
-
-If you use the helper script, pass your repo URL explicitly:
+The helper script requires an explicit repository URL:
 
 ```bash
 cd local-platform
 ./scripts/create-argocd-repo-secret.sh git@github.com:your-org/your-app.git
 ```
 
-The script now refuses to guess a repository, so a new user will not accidentally deploy Henrik's repo.
-
-If you manage multiple repositories, use one Argo CD repository secret per repo. The helper script supports this directly:
+For multiple repositories:
 
 ```bash
 cd local-platform
@@ -198,83 +274,124 @@ cd local-platform
 ./scripts/create-argocd-repo-secret.sh git@github.com:your-org/app2.git app2-repo app2 ./.secrets/argocd/app2_deploy_key
 ```
 
-Recommended convention when you have many repos:
+Recommended naming:
 
-- Secret name: `<repo-name>-repo`
+- secret name: `<repo-name>-repo`
 - Argo CD repo name: `<repo-name>`
-- Key path: `.secrets/argocd/<repo-name>_deploy_key`
+- key path: `.secrets/argocd/<repo-name>_deploy_key`
 
-That makes 10 repos manageable without collisions or hardcoded app names.
+## Fast local app deployment
 
-## Local build and deploy for any app
+If you want to test an app quickly without waiting on a full GitOps cycle, use the local helper scripts.
 
-To test an app locally, build and push an image into the local k3d registry:
+Build and push an image into the local k3d registry:
 
 ```bash
 cd local-platform
 ./scripts/build-app-image.sh app1 ../app1 dev
 ```
 
-For the fastest local `dev` flow, deploy directly into the `local-dev` namespace:
+Deploy directly into `local-dev`:
 
 ```bash
 cd local-platform
 ./scripts/deploy-app-dev.sh app1 ../app1 dev dev
 ```
 
-That deploy command now includes an automatic verification step. It waits for the
-deployment to become available, confirms the service and ingress exist, and
-performs an HTTP check against the environment URL when `curl` is installed.
+This command performs a local verification step after deployment.
 
-Then open:
+Default dev URL example:
 
 ```text
 http://app1-dev.localtest.me:8080
 ```
 
-To enable trusted HTTPS for an app across all local environments:
+## Enable app TLS
+
+To generate trusted HTTPS for an app across local environments:
 
 ```bash
 cd local-platform
 ./scripts/apply-app-tls.sh app1
 ```
 
-Then the environment URLs become:
+Example HTTPS URLs after that:
 
 - `https://app1-dev.localtest.me:8443`
 - `https://app1-test.localtest.me:8443`
 - `https://app1-stage.localtest.me:8443`
 - `https://app1-prod.localtest.me:8443`
 
-You can also run the verification directly:
+## Verify an app deployment
+
+You can run verification directly:
 
 ```bash
 cd local-platform
 ./scripts/verify-app-deployment.sh app1 test
 ```
 
-## Continuous checks
+This is useful when:
 
-This repo can automatically check itself on every push or pull request through
-GitHub Actions:
+- a deployment completed but the app is not reachable
+- you want a quick check of deployment, service, ingress, and HTTP response
+- you changed ingress, TLS, or service configuration
 
-- shell syntax validation for `scripts/*.sh`
-- platform file presence checks for environment folders and templates
+## Configuration files you will most likely edit
 
-That gives you two kinds of protection:
+- [terraform/environments/local/variables.tf](/Users/henrikjansson/GitHub/local-platform/terraform/environments/local/variables.tf:1)
+- [terraform/environments/local/main.tf](/Users/henrikjansson/GitHub/local-platform/terraform/environments/local/main.tf:1)
+- [terraform/modules/local_platform/main.tf](/Users/henrikjansson/GitHub/local-platform/terraform/modules/local_platform/main.tf:1)
+- `gitops/environments/*`
+- `gitops/apps/<app-name>/*`
 
-- deploy-time verification whenever you use `deploy-app-dev.sh`
-- change-time verification whenever this repo is updated in GitHub
+## Troubleshooting
 
-## Environment model
+### Rancher password does not work
 
-This repo is for platform/bootstrap concerns only.
+Possible reasons:
 
-Use a separate application repo for your public docs, then promote versions with Git tags:
+- the initial bootstrap password was changed already
+- Rancher was reinstalled or partially reset
+- browser session state is stale
 
-- `dev` can follow `main` or a working commit
-- `test` promotes a selected commit or release candidate tag
-- `stage` promotes the exact release tag you want to verify
-- `prod` promotes the same approved tag
+Practical fixes:
 
-The goal is one app repo, multiple deployed environments, and version promotion through Git references instead of separate code repos.
+- try a private/incognito window
+- read the live bootstrap secret from the cluster
+- reset the Rancher admin password from the Rancher pod if needed
+
+### Rancher install fails on Kubernetes version compatibility
+
+This repo pins `k3s_image = "rancher/k3s:v1.33.3-k3s1"` to avoid that.
+
+If you change the k3s image, make sure the Rancher chart version and Kubernetes version are compatible.
+
+### Cluster was recreated but platform services are missing
+
+The Terraform bootstrap is wired so cluster-dependent resources rerun after cluster recreation.
+
+If you still suspect drift, rerun:
+
+```bash
+cd local-platform
+./scripts/bootstrap-local.sh
+```
+
+### HTTPS warnings in the browser
+
+Make sure `mkcert` is installed and its local CA is trusted on your machine.
+
+## Summary
+
+This repo is the shared local platform layer.
+
+Use it to:
+
+- bootstrap the cluster
+- expose shared UIs like Rancher and Argo CD
+- host multiple local environments
+- scaffold GitOps app structure
+- support fast local dev deployment when needed
+
+Keep application source code in separate repositories, and use this repo as the platform that runs them locally.
