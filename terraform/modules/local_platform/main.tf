@@ -24,23 +24,10 @@ if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     echo "Recreating cluster $${CLUSTER_NAME} to use Kubernetes $${DESIRED_K8S_VERSION} instead of $${CURRENT_K8S_VERSION:-unknown}."
     k3d cluster delete "$${CLUSTER_NAME}"
   else
-    EXPECTED_NODES=("controlplane")
-    for i in $(seq 1 ${var.agent_count}); do
-      EXPECTED_NODES+=("$(printf "node-%02d" "$${i}")")
-    done
-
     CURRENT_NODE_COUNT="$(kubectl get nodes --no-headers 2>/dev/null | wc -l | tr -d ' ')"
     if [ "$${CURRENT_NODE_COUNT}" != "$((${var.agent_count} + ${var.server_count}))" ]; then
       echo "Recreating cluster $${CLUSTER_NAME} to use ${var.server_count} server node(s) and ${var.agent_count} agent node(s)."
       k3d cluster delete "$${CLUSTER_NAME}"
-    else
-      for expected_node in "$${EXPECTED_NODES[@]}"; do
-        if ! kubectl get node "$${expected_node}" >/dev/null 2>&1; then
-          echo "Recreating cluster $${CLUSTER_NAME} to apply expected Kubernetes node names."
-          k3d cluster delete "$${CLUSTER_NAME}"
-          break
-        fi
-      done
     fi
   fi
 fi
@@ -49,14 +36,8 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   k3d registry create local-registry --port 5001 || true
 
   K3S_ARGS=(
-    --k3s-arg "--node-name=controlplane@server:0"
     --k3s-arg "--node-taint=node-role.kubernetes.io/control-plane=:NoSchedule@server:0"
   )
-
-  for i in $(seq 0 $((${var.agent_count} - 1))); do
-    NODE_NUMBER="$(printf "%02d" "$((i + 1))")"
-    K3S_ARGS+=(--k3s-arg "--node-name=node-$${NODE_NUMBER}@agent:$${i}")
-  done
 
   k3d cluster create "$${CLUSTER_NAME}" \
     --image "$${K3S_IMAGE}" \
@@ -85,14 +66,15 @@ resource "null_resource" "node_scheduling" {
     command = <<SCRIPT
 set -euo pipefail
 
-kubectl wait --for=condition=Ready node/controlplane --timeout=300s
-kubectl label node controlplane local-platform/node-pool=platform --overwrite
-kubectl label node controlplane kubernetes.io/hostname=controlplane --overwrite
-kubectl label node controlplane node-role.kubernetes.io/control-plane=true --overwrite
-kubectl taint node controlplane node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+CONTROL_PLANE_NODE="k3d-${var.cluster_name}-server-0"
 
-for i in $(seq 1 ${var.agent_count}); do
-  NODE_NAME="$(printf "node-%02d" "$${i}")"
+kubectl wait --for=condition=Ready "node/$${CONTROL_PLANE_NODE}" --timeout=300s
+kubectl label node "$${CONTROL_PLANE_NODE}" local-platform/node-pool=platform --overwrite
+kubectl label node "$${CONTROL_PLANE_NODE}" node-role.kubernetes.io/control-plane=true --overwrite
+kubectl taint node "$${CONTROL_PLANE_NODE}" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+
+for i in $(seq 0 $((${var.agent_count} - 1))); do
+  NODE_NAME="k3d-${var.cluster_name}-agent-$${i}"
   kubectl wait --for=condition=Ready "node/$${NODE_NAME}" --timeout=300s
   kubectl label node "$${NODE_NAME}" local-platform/node-pool=workers --overwrite
   kubectl label node "$${NODE_NAME}" node-role.kubernetes.io/worker=true --overwrite
@@ -185,7 +167,7 @@ resource "null_resource" "argocd" {
 
   triggers = {
     cluster_instance          = null_resource.k3d_cluster.id
-    scheduling_policy_version = "controlplane-v2"
+    scheduling_policy_version = "k3d-default-names-v1"
   }
 
   provisioner "local-exec" {
@@ -210,7 +192,7 @@ CONTROL_PLANE_PATCH='{
     "template": {
       "spec": {
         "nodeSelector": {
-          "kubernetes.io/hostname": "controlplane"
+          "local-platform/node-pool": "platform"
         },
         "tolerations": [
           {
@@ -412,7 +394,7 @@ resource "null_resource" "rancher" {
     rancher_version           = var.rancher_version
     rancher_host              = var.rancher_host
     rancher_tls_secret_name   = var.rancher_tls_secret_name
-    scheduling_policy_version = "controlplane-v2"
+    scheduling_policy_version = "k3d-default-names-v1"
   }
 
   provisioner "local-exec" {
@@ -436,7 +418,7 @@ ingress:
 privateCA: true
 replicas: 1
 nodeSelector:
-  kubernetes.io/hostname: controlplane
+  local-platform/node-pool: platform
 tolerations:
   - key: node-role.kubernetes.io/control-plane
     operator: Exists
@@ -455,7 +437,7 @@ CONTROL_PLANE_PATCH='{
     "template": {
       "spec": {
         "nodeSelector": {
-          "kubernetes.io/hostname": "controlplane"
+          "local-platform/node-pool": "platform"
         },
         "tolerations": [
           {
@@ -498,7 +480,7 @@ kubectl patch configmap argocd-cmd-params-cm \
   -p '{"data":{"server.insecure":"true"}}'
 
 kubectl rollout restart deployment/argocd-server -n argocd
-kubectl rollout status deployment argocd-server -n argocd --timeout=300s
+kubectl rollout status deployment/argocd-server -n argocd --timeout=300s
 
 cat <<YAML | kubectl apply -f -
 apiVersion: networking.k8s.io/v1
