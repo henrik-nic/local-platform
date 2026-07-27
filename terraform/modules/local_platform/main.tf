@@ -184,7 +184,8 @@ resource "null_resource" "argocd" {
   depends_on = [null_resource.namespaces, null_resource.metallb]
 
   triggers = {
-    cluster_instance = null_resource.k3d_cluster.id
+    cluster_instance          = null_resource.k3d_cluster.id
+    scheduling_policy_version = "controlplane-v2"
   }
 
   provisioner "local-exec" {
@@ -195,6 +196,14 @@ set -e
 
 kubectl apply --server-side -n argocd \
   -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl wait --for=condition=Available deployment/argocd-applicationset-controller -n argocd --timeout=300s
+kubectl wait --for=condition=Available deployment/argocd-dex-server -n argocd --timeout=300s
+kubectl wait --for=condition=Available deployment/argocd-notifications-controller -n argocd --timeout=300s
+kubectl wait --for=condition=Available deployment/argocd-redis -n argocd --timeout=300s
+kubectl wait --for=condition=Available deployment/argocd-repo-server -n argocd --timeout=300s
+kubectl wait --for=condition=Available deployment/argocd-server -n argocd --timeout=300s
+kubectl rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
 
 CONTROL_PLANE_PATCH='{
   "spec": {
@@ -215,12 +224,32 @@ CONTROL_PLANE_PATCH='{
   }
 }'
 
-kubectl patch deployment -n argocd --all --type merge -p "$${CONTROL_PLANE_PATCH}"
-kubectl patch statefulset -n argocd --all --type merge -p "$${CONTROL_PLANE_PATCH}"
+for workload in \
+  deployment/argocd-applicationset-controller \
+  deployment/argocd-dex-server \
+  deployment/argocd-notifications-controller \
+  deployment/argocd-redis \
+  deployment/argocd-repo-server \
+  deployment/argocd-server \
+  statefulset/argocd-application-controller; do
+  kubectl patch "$${workload}" -n argocd --type merge -p "$${CONTROL_PLANE_PATCH}"
+done
 
-kubectl wait --for=condition=available deployment/argocd-server \
-  -n argocd \
-  --timeout=300s
+kubectl rollout restart deployment/argocd-applicationset-controller -n argocd
+kubectl rollout restart deployment/argocd-dex-server -n argocd
+kubectl rollout restart deployment/argocd-notifications-controller -n argocd
+kubectl rollout restart deployment/argocd-redis -n argocd
+kubectl rollout restart deployment/argocd-repo-server -n argocd
+kubectl rollout restart deployment/argocd-server -n argocd
+kubectl rollout restart statefulset/argocd-application-controller -n argocd
+
+kubectl rollout status deployment/argocd-applicationset-controller -n argocd --timeout=300s
+kubectl rollout status deployment/argocd-dex-server -n argocd --timeout=300s
+kubectl rollout status deployment/argocd-notifications-controller -n argocd --timeout=300s
+kubectl rollout status deployment/argocd-redis -n argocd --timeout=300s
+kubectl rollout status deployment/argocd-repo-server -n argocd --timeout=300s
+kubectl rollout status deployment/argocd-server -n argocd --timeout=300s
+kubectl rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
 SCRIPT
   }
 }
@@ -378,11 +407,12 @@ resource "null_resource" "rancher" {
   depends_on = [null_resource.cert_manager, null_resource.rancher_tls]
 
   triggers = {
-    cert_manager_instance   = null_resource.cert_manager.id
-    rancher_tls_instance    = null_resource.rancher_tls.id
-    rancher_version         = var.rancher_version
-    rancher_host            = var.rancher_host
-    rancher_tls_secret_name = var.rancher_tls_secret_name
+    cert_manager_instance     = null_resource.cert_manager.id
+    rancher_tls_instance      = null_resource.rancher_tls.id
+    rancher_version           = var.rancher_version
+    rancher_host              = var.rancher_host
+    rancher_tls_secret_name   = var.rancher_tls_secret_name
+    scheduling_policy_version = "controlplane-v2"
   }
 
   provisioner "local-exec" {
@@ -439,8 +469,9 @@ CONTROL_PLANE_PATCH='{
   }
 }'
 
-kubectl patch deployment -n cattle-system --all --type merge -p "$${CONTROL_PLANE_PATCH}"
-kubectl patch statefulset -n cattle-system --all --type merge -p "$${CONTROL_PLANE_PATCH}"
+kubectl patch deployment/rancher -n cattle-system --type merge -p "$${CONTROL_PLANE_PATCH}"
+
+kubectl rollout restart deployment/rancher -n cattle-system
 
 kubectl rollout status deployment/rancher -n cattle-system --timeout=600s
 SCRIPT
@@ -466,7 +497,7 @@ kubectl patch configmap argocd-cmd-params-cm \
   --type merge \
   -p '{"data":{"server.insecure":"true"}}'
 
-kubectl rollout restart deployment argocd-server -n argocd
+kubectl rollout restart deployment/argocd-server -n argocd
 kubectl rollout status deployment argocd-server -n argocd --timeout=300s
 
 cat <<YAML | kubectl apply -f -
