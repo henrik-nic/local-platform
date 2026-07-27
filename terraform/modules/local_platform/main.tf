@@ -24,7 +24,7 @@ if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     echo "Recreating cluster $${CLUSTER_NAME} to use Kubernetes $${DESIRED_K8S_VERSION} instead of $${CURRENT_K8S_VERSION:-unknown}."
     k3d cluster delete "$${CLUSTER_NAME}"
   else
-    EXPECTED_NODES=("control-plane-01")
+    EXPECTED_NODES=("controlplane")
     for i in $(seq 1 ${var.agent_count}); do
       EXPECTED_NODES+=("$(printf "node-%02d" "$${i}")")
     done
@@ -49,7 +49,7 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   k3d registry create local-registry --port 5001 || true
 
   K3S_ARGS=(
-    --k3s-arg "--node-name=control-plane-01@server:0"
+    --k3s-arg "--node-name=controlplane@server:0"
     --k3s-arg "--node-taint=node-role.kubernetes.io/control-plane=:NoSchedule@server:0"
   )
 
@@ -85,10 +85,11 @@ resource "null_resource" "node_scheduling" {
     command = <<SCRIPT
 set -euo pipefail
 
-kubectl wait --for=condition=Ready node/control-plane-01 --timeout=300s
-kubectl label node control-plane-01 local-platform/node-pool=platform --overwrite
-kubectl label node control-plane-01 node-role.kubernetes.io/control-plane=true --overwrite
-kubectl taint node control-plane-01 node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+kubectl wait --for=condition=Ready node/controlplane --timeout=300s
+kubectl label node controlplane local-platform/node-pool=platform --overwrite
+kubectl label node controlplane kubernetes.io/hostname=controlplane --overwrite
+kubectl label node controlplane node-role.kubernetes.io/control-plane=true --overwrite
+kubectl taint node controlplane node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
 
 for i in $(seq 1 ${var.agent_count}); do
   NODE_NAME="$(printf "node-%02d" "$${i}")"
@@ -195,12 +196,12 @@ set -e
 kubectl apply --server-side -n argocd \
   -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
-kubectl patch deployment -n argocd --all --type merge -p '{
+CONTROL_PLANE_PATCH='{
   "spec": {
     "template": {
       "spec": {
         "nodeSelector": {
-          "local-platform/node-pool": "platform"
+          "kubernetes.io/hostname": "controlplane"
         },
         "tolerations": [
           {
@@ -214,24 +215,8 @@ kubectl patch deployment -n argocd --all --type merge -p '{
   }
 }'
 
-kubectl patch statefulset -n argocd --all --type merge -p '{
-  "spec": {
-    "template": {
-      "spec": {
-        "nodeSelector": {
-          "local-platform/node-pool": "platform"
-        },
-        "tolerations": [
-          {
-            "key": "node-role.kubernetes.io/control-plane",
-            "operator": "Exists",
-            "effect": "NoSchedule"
-          }
-        ]
-      }
-    }
-  }
-}'
+kubectl patch deployment -n argocd --all --type merge -p "$${CONTROL_PLANE_PATCH}"
+kubectl patch statefulset -n argocd --all --type merge -p "$${CONTROL_PLANE_PATCH}"
 
 kubectl wait --for=condition=available deployment/argocd-server \
   -n argocd \
@@ -409,20 +394,53 @@ set -euo pipefail
 helm repo add rancher-stable https://releases.rancher.com/server-charts/stable >/dev/null 2>&1 || true
 helm repo update rancher-stable
 
+VALUES_FILE="$(mktemp)"
+trap 'rm -f "$${VALUES_FILE}"' EXIT
+
+cat > "$${VALUES_FILE}" <<YAML
+hostname: ${var.rancher_host}
+bootstrapPassword: admin
+ingress:
+  tls:
+    source: secret
+privateCA: true
+replicas: 1
+nodeSelector:
+  kubernetes.io/hostname: controlplane
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+YAML
+
 helm upgrade --install rancher rancher-stable/rancher \
   --namespace cattle-system \
   --create-namespace \
   --version "${var.rancher_version}" \
   --wait \
-  --set hostname="${var.rancher_host}" \
-  --set bootstrapPassword=admin \
-  --set ingress.tls.source=secret \
-  --set privateCA=true \
-  --set replicas=1 \
-  --set-string nodeSelector.local-platform/node-pool=platform \
-  --set tolerations[0].key=node-role.kubernetes.io/control-plane \
-  --set tolerations[0].operator=Exists \
-  --set tolerations[0].effect=NoSchedule
+  --values "$${VALUES_FILE}"
+
+CONTROL_PLANE_PATCH='{
+  "spec": {
+    "template": {
+      "spec": {
+        "nodeSelector": {
+          "kubernetes.io/hostname": "controlplane"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ]
+      }
+    }
+  }
+}'
+
+kubectl patch deployment -n cattle-system --all --type merge -p "$${CONTROL_PLANE_PATCH}"
+kubectl patch statefulset -n cattle-system --all --type merge -p "$${CONTROL_PLANE_PATCH}"
 
 kubectl rollout status deployment/rancher -n cattle-system --timeout=600s
 SCRIPT
