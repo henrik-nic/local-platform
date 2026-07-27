@@ -19,7 +19,7 @@ variable "k3s_image" {
 variable "agent_count" {
   type        = number
   description = "Number of k3d agent nodes to create."
-  default     = 4
+  default     = 5
 }
 
 variable "namespaces" {

@@ -194,7 +194,7 @@ The local environment defaults to:
 
 - `cluster_name = "local"`
 - `server_count = 1`
-- `agent_count = 4`
+- `agent_count = 5`
 - `k3s_image = "rancher/k3s:v1.33.3-k3s1"`
 
 Why the k3s image is pinned:

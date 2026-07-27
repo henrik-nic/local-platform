@@ -1,7 +1,7 @@
 cluster_name = "local"
 server_count = 1
 k3s_image   = "rancher/k3s:v1.33.3-k3s1"
-agent_count  = 4
+agent_count  = 5
 base_domain  = "localtest.me"
 argocd_host  = "argocd.localtest.me"
 argocd_tls_secret_name = "argocd-server-tls"

@@ -2,6 +2,8 @@ resource "null_resource" "k3d_cluster" {
   triggers = {
     cluster_name = var.cluster_name
     k3s_image    = var.k3s_image
+    server_count = var.server_count
+    agent_count  = var.agent_count
   }
 
   provisioner "local-exec" {
@@ -21,11 +23,40 @@ if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   if [ "$${CURRENT_K8S_VERSION}" != "$${DESIRED_K8S_VERSION}" ]; then
     echo "Recreating cluster $${CLUSTER_NAME} to use Kubernetes $${DESIRED_K8S_VERSION} instead of $${CURRENT_K8S_VERSION:-unknown}."
     k3d cluster delete "$${CLUSTER_NAME}"
+  else
+    EXPECTED_NODES=("control-plane-01")
+    for i in $(seq 1 ${var.agent_count}); do
+      EXPECTED_NODES+=("$(printf "node-%02d" "$${i}")")
+    done
+
+    CURRENT_NODE_COUNT="$(kubectl get nodes --no-headers 2>/dev/null | wc -l | tr -d ' ')"
+    if [ "$${CURRENT_NODE_COUNT}" != "$((${var.agent_count} + ${var.server_count}))" ]; then
+      echo "Recreating cluster $${CLUSTER_NAME} to use ${var.server_count} server node(s) and ${var.agent_count} agent node(s)."
+      k3d cluster delete "$${CLUSTER_NAME}"
+    else
+      for expected_node in "$${EXPECTED_NODES[@]}"; do
+        if ! kubectl get node "$${expected_node}" >/dev/null 2>&1; then
+          echo "Recreating cluster $${CLUSTER_NAME} to apply expected Kubernetes node names."
+          k3d cluster delete "$${CLUSTER_NAME}"
+          break
+        fi
+      done
+    fi
   fi
 fi
 
 if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   k3d registry create local-registry --port 5001 || true
+
+  K3S_ARGS=(
+    --k3s-arg "--node-name=control-plane-01@server:0"
+    --k3s-arg "--node-taint=node-role.kubernetes.io/control-plane=:NoSchedule@server:0"
+  )
+
+  for i in $(seq 0 $((${var.agent_count} - 1))); do
+    NODE_NUMBER="$(printf "%02d" "$((i + 1))")"
+    K3S_ARGS+=(--k3s-arg "--node-name=node-$${NODE_NUMBER}@agent:$${i}")
+  done
 
   k3d cluster create "$${CLUSTER_NAME}" \
     --image "$${K3S_IMAGE}" \
@@ -33,14 +64,44 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --agents ${var.agent_count} \
     --registry-use k3d-local-registry:5000 \
     --port "8080:80@loadbalancer" \
-    --port "8443:443@loadbalancer"
+    --port "8443:443@loadbalancer" \
+    "$${K3S_ARGS[@]}"
 fi
 SCRIPT
   }
 }
 
-resource "null_resource" "namespaces" {
+resource "null_resource" "node_scheduling" {
   depends_on = [null_resource.k3d_cluster]
+
+  triggers = {
+    cluster_instance = null_resource.k3d_cluster.id
+    agent_count      = var.agent_count
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+kubectl wait --for=condition=Ready node/control-plane-01 --timeout=300s
+kubectl label node control-plane-01 local-platform/node-pool=platform --overwrite
+kubectl label node control-plane-01 node-role.kubernetes.io/control-plane=true --overwrite
+kubectl taint node control-plane-01 node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+
+for i in $(seq 1 ${var.agent_count}); do
+  NODE_NAME="$(printf "node-%02d" "$${i}")"
+  kubectl wait --for=condition=Ready "node/$${NODE_NAME}" --timeout=300s
+  kubectl label node "$${NODE_NAME}" local-platform/node-pool=workers --overwrite
+  kubectl label node "$${NODE_NAME}" node-role.kubernetes.io/worker=true --overwrite
+done
+SCRIPT
+  }
+}
+
+resource "null_resource" "namespaces" {
+  depends_on = [null_resource.node_scheduling]
 
   triggers = {
     cluster_instance = null_resource.k3d_cluster.id
@@ -60,7 +121,7 @@ SCRIPT
 }
 
 resource "null_resource" "metallb" {
-  depends_on = [null_resource.k3d_cluster]
+  depends_on = [null_resource.node_scheduling]
 
   triggers = {
     cluster_instance = null_resource.k3d_cluster.id
@@ -133,6 +194,44 @@ set -e
 
 kubectl apply --server-side -n argocd \
   -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl patch deployment -n argocd --all --type merge -p '{
+  "spec": {
+    "template": {
+      "spec": {
+        "nodeSelector": {
+          "local-platform/node-pool": "platform"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ]
+      }
+    }
+  }
+}'
+
+kubectl patch statefulset -n argocd --all --type merge -p '{
+  "spec": {
+    "template": {
+      "spec": {
+        "nodeSelector": {
+          "local-platform/node-pool": "platform"
+        },
+        "tolerations": [
+          {
+            "key": "node-role.kubernetes.io/control-plane",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+          }
+        ]
+      }
+    }
+  }
+}'
 
 kubectl wait --for=condition=available deployment/argocd-server \
   -n argocd \
@@ -319,7 +418,11 @@ helm upgrade --install rancher rancher-stable/rancher \
   --set bootstrapPassword=admin \
   --set ingress.tls.source=secret \
   --set privateCA=true \
-  --set replicas=1
+  --set replicas=1 \
+  --set-string nodeSelector.local-platform/node-pool=platform \
+  --set tolerations[0].key=node-role.kubernetes.io/control-plane \
+  --set tolerations[0].operator=Exists \
+  --set tolerations[0].effect=NoSchedule
 
 kubectl rollout status deployment/rancher -n cattle-system --timeout=600s
 SCRIPT
