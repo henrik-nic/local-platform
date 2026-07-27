@@ -27,7 +27,7 @@ mkcert -install
 for i in "${!ENV_NAMES[@]}"; do
   env_name="${ENV_NAMES[$i]}"
   namespace="${NAMESPACES[$i]}"
-  host="${APP_NAME}-${env_name}.localtest.me"
+  host="${APP_NAME}-${env_name}.local.cloud"
   secret_name="${APP_NAME}-${env_name}-tls"
 
   mkcert \

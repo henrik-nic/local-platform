@@ -7,7 +7,7 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: placeholder.localtest.me
+    - host: placeholder.local.cloud
       http:
         paths:
           - path: /

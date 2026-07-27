@@ -140,13 +140,13 @@ The k3d load balancer is exposed on:
 
 Platform UIs:
 
-- Argo CD: `https://argocd.localtest.me:8443`
-- Rancher: `https://rancher.localtest.me:8443`
+- Argo CD: `https://argocd.local.cloud:8443`
+- Rancher: `https://rancher.local.cloud:8443`
 
 Why these hostnames work:
 
-- `localtest.me` resolves to `127.0.0.1`
-- no manual `/etc/hosts` edit is required
+- `local.cloud` should resolve through your local DNS or proxy setup
+- add DNS or `/etc/hosts` entries if your environment does not already resolve it
 - `mkcert` provides locally trusted certificates for the HTTPS endpoints
 
 ## First login
@@ -156,7 +156,7 @@ Why these hostnames work:
 Open:
 
 ```text
-https://rancher.localtest.me:8443
+https://rancher.local.cloud:8443
 ```
 
 Important:
@@ -170,7 +170,7 @@ Important:
 Open:
 
 ```text
-https://argocd.localtest.me:8443
+https://argocd.local.cloud:8443
 ```
 
 This repo installs Argo CD and exposes it through Traefik ingress with local TLS.
@@ -184,7 +184,7 @@ Apps in this platform can be exposed in two main ways:
 
 Recommendations:
 
-- prefer `Ingress` when you want hostname-based routing such as `app1-dev.localtest.me`
+- prefer `Ingress` when you want hostname-based routing such as `app1-dev.local.cloud`
 - prefer `LoadBalancer` if an app should be reachable directly without ingress
 - avoid relying on `NodePort` unless you specifically want to manage host port mappings yourself
 
@@ -303,7 +303,7 @@ This command performs a local verification step after deployment.
 Default dev URL example:
 
 ```text
-http://app1-dev.localtest.me:8080
+http://app1-dev.local.cloud:8080
 ```
 
 ## Enable app TLS
@@ -317,10 +317,10 @@ cd local-platform
 
 Example HTTPS URLs after that:
 
-- `https://app1-dev.localtest.me:8443`
-- `https://app1-test.localtest.me:8443`
-- `https://app1-stage.localtest.me:8443`
-- `https://app1-prod.localtest.me:8443`
+- `https://app1-dev.local.cloud:8443`
+- `https://app1-test.local.cloud:8443`
+- `https://app1-stage.local.cloud:8443`
+- `https://app1-prod.local.cloud:8443`
 
 ## Verify an app deployment
 

@@ -2,12 +2,12 @@ cluster_name = "local"
 server_count = 1
 k3s_image   = "rancher/k3s:v1.33.3-k3s1"
 agent_count  = 5
-base_domain  = "localtest.me"
-argocd_host  = "argocd.localtest.me"
+base_domain  = "local.cloud"
+argocd_host  = "argocd.local.cloud"
 argocd_tls_secret_name = "argocd-server-tls"
 cert_manager_version   = "v1.18.2"
 rancher_version        = "2.12.1"
-rancher_host           = "rancher.localtest.me"
+rancher_host           = "rancher.local.cloud"
 rancher_tls_secret_name = "tls-rancher-ingress"
 metallb_version        = "v0.14.9"
 # Leave empty to derive a range from the k3d Docker network.

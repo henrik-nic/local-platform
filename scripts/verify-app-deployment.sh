@@ -39,7 +39,7 @@ for cmd in kubectl; do
   fi
 done
 
-HOST="${APP_NAME}-${DEPLOY_ENV}.localtest.me"
+HOST="${APP_NAME}-${DEPLOY_ENV}.local.cloud"
 URL="http://${HOST}:8080/"
 
 echo "Verifying deployment for ${APP_NAME} in ${NAMESPACE}..."

@@ -13,7 +13,7 @@ patches:
     patch: |-
       - op: replace
         path: /spec/rules/0/host
-        value: __APP_NAME__-stage.localtest.me
+        value: __APP_NAME__-stage.local.cloud
 
 images:
   - name: k3d-local-registry:5000/__APP_NAME__

@@ -50,13 +50,13 @@ variable "app_namespaces" {
 variable "base_domain" {
   type        = string
   description = "Base domain used for local ingress hostnames."
-  default     = "localtest.me"
+  default     = "local.cloud"
 }
 
 variable "argocd_host" {
   type        = string
   description = "Hostname used to reach the Argo CD UI through ingress."
-  default     = "argocd.localtest.me"
+  default     = "argocd.local.cloud"
 }
 
 variable "argocd_tls_secret_name" {
@@ -80,7 +80,7 @@ variable "rancher_version" {
 variable "rancher_host" {
   type        = string
   description = "Hostname used to reach the Rancher UI through ingress."
-  default     = "rancher.localtest.me"
+  default     = "rancher.local.cloud"
 }
 
 variable "rancher_tls_secret_name" {
