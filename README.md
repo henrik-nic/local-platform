@@ -1,36 +1,42 @@
 # local-platform
 
-`local-platform` is a reusable local Kubernetes platform for development, testing, and GitOps workflows.
+`local-platform` is a small local Kubernetes platform for development and testing.
 
-It creates a local `k3d` cluster, installs shared platform services, and gives you a repeatable way to run one or many application repositories on the same machine.
+It creates a local `k3d` cluster with one control-plane node and three worker nodes. The default bootstrap intentionally avoids bundled platform services so the cluster stays predictable and manageable.
 
 ## What this platform includes
 
 - `k3d` for the local Kubernetes cluster
-- `Argo CD` for GitOps deployments
-- `Rancher` for cluster and workload visualization
-- `MetalLB` for local `LoadBalancer` services
-- `Traefik` from k3s for ingress routing
-- local TLS certificates generated with `mkcert`
+- a local Docker registry for app images
 - pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`
+- host port mappings for NodePort services from `30000` through `30100`
+
+What is deliberately not installed by default:
+
+- Argo CD
+- Rancher
+- MetalLB
+- Traefik
+- cert-manager
+- nginx ingress
+
+Use `NodePort` for services that should be reachable from outside the cluster. Use `ClusterIP` for internal-only services.
 
 ## Who this is for
 
 Use this repo if you want:
 
 - a local Kubernetes platform that can host multiple apps
-- a local GitOps workflow with Argo CD
-- a visual cluster UI with Rancher
-- stable local URLs for apps and platform services
+- a small cluster without competing load-balancer controllers
+- explicit service exposure through `NodePort`
 - a repeatable bootstrap that another developer can run on a new machine
 
 ## High-level flow
 
 1. Bootstrap the local platform.
-2. Open Rancher to inspect the cluster.
-3. Open Argo CD to manage GitOps applications.
-4. Scaffold one or more apps into `gitops/apps/`.
-5. Deploy app manifests through Argo CD or use the local helper scripts for faster dev testing.
+2. Deploy one or more apps.
+3. Expose external UIs with `NodePort` values between `30000` and `30100`.
+4. Keep internal services as `ClusterIP`.
 
 ## Repo layout
 
@@ -65,9 +71,9 @@ local-platform/
 
 ## Important folders
 
-- `terraform/modules/local_platform`: shared bootstrap logic for the cluster and platform services
+- `terraform/modules/local_platform`: shared bootstrap logic for the cluster
 - `terraform/environments/local`: the local machine entrypoint for Terraform
-- `gitops/environments/*`: Argo CD `Application` manifests by environment
+- `gitops/environments/*`: optional GitOps manifests by environment
 - `gitops/templates/app`: templates used when scaffolding a new app
 - `gitops/apps/<app-name>`: Kubernetes base and overlays for each app
 - `scripts/`: helper commands for bootstrapping, app scaffolding, local deploys, and verification
@@ -79,15 +85,12 @@ You need:
 - Docker
 - `terraform`
 - `kubectl`
-- `helm`
 - `k3d`
-- `mkcert`
 
 Notes:
 
 - `scripts/install-prereqs.sh` currently targets apt-based Linux environments.
 - On macOS, install the tools yourself, then run the bootstrap scripts.
-- `mkcert` is used so local HTTPS works without browser certificate warnings after trust is installed.
 
 ## Quick start
 
@@ -102,9 +105,8 @@ That command:
 
 - initializes Terraform in `terraform/environments/local`
 - creates or recreates the local `k3d` cluster
-- installs MetalLB, cert-manager, Argo CD, and Rancher
 - creates the local namespaces
-- configures local TLS for the platform UIs
+- creates a local image registry if needed
 
 ## Start, stop, and destroy
 
@@ -131,62 +133,43 @@ cd local-platform
 
 Use `destroy-local.sh` when you want a full reset of the cluster, registry, and Terraform-managed platform resources.
 
-## URLs after bootstrap
+## Ports After Bootstrap
 
-The k3d load balancer is exposed on:
+The k3d load balancer forwards host ports `30000` through `30100` to the same NodePort range inside the cluster.
 
-- `http://localhost:8080`
-- `https://localhost:8443`
+Example service:
 
-Platform UIs:
-
-- Argo CD: `https://argocd.local.cloud:8443`
-- Rancher: `https://rancher.local.cloud:8443`
-
-Why these hostnames work:
-
-- `local.cloud` should resolve through your local DNS or proxy setup
-- add DNS or `/etc/hosts` entries if your environment does not already resolve it
-- `mkcert` provides locally trusted certificates for the HTTPS endpoints
-
-## First login
-
-### Rancher
-
-Open:
-
-```text
-https://rancher.local.cloud:8443
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-ui
+spec:
+  type: NodePort
+  selector:
+    app: my-ui
+  ports:
+    - port: 80
+      targetPort: 8080
+      nodePort: 30080
 ```
 
-Important:
-
-- Rancher may take a few minutes to become fully ready after the Helm release is installed.
-- The bootstrap password may be reset during troubleshooting or reinstallation.
-- If the login page says the current password is invalid, fetch or reset the live password from the cluster instead of assuming it is still the original default.
-
-### Argo CD
-
-Open:
+Reach it from the Ubuntu server or another machine that can reach the Ubuntu server:
 
 ```text
-https://argocd.local.cloud:8443
+http://<ubuntu-server-ip>:30080
 ```
 
-This repo installs Argo CD and exposes it through Traefik ingress with local TLS.
+## Service Exposure Model
 
-## Service exposure model
-
-Apps in this platform can be exposed in two main ways:
-
-- `Ingress` through Traefik on `localhost:8080` and `localhost:8443`
-- `LoadBalancer` services backed by MetalLB
+- `NodePort`: external UIs and APIs you want to open from outside the cluster
+- `ClusterIP`: internal services that only other pods should call
 
 Recommendations:
 
-- prefer `Ingress` when you want hostname-based routing such as `app1-dev.local.cloud`
-- prefer `LoadBalancer` if an app should be reachable directly without ingress
-- avoid relying on `NodePort` unless you specifically want to manage host port mappings yourself
+- choose explicit `nodePort` values in `30000-30100`
+- avoid `LoadBalancer` unless you intentionally install and configure a load-balancer controller
+- install an ingress controller later only if hostname routing becomes worth the extra moving parts
 
 ## Default local cluster settings
 
@@ -194,7 +177,7 @@ The local environment defaults to:
 
 - `cluster_name = "local"`
 - `server_count = 1`
-- `agent_count = 5`
+- `agent_count = 3`
 - `k3s_image = "rancher/k3s:v1.33.3-k3s1"`
 
 Why the k3s image is pinned:
