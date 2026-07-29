@@ -13,4 +13,14 @@ done
 
 cd "${TF_DIR}"
 terraform init
+
+if ! k3d cluster list 2>/dev/null | awk '{print $1}' | grep -qx "local"; then
+  terraform state rm \
+    module.local_platform.null_resource.k3d_cluster \
+    module.local_platform.null_resource.node_scheduling \
+    module.local_platform.null_resource.namespaces \
+    module.local_platform.null_resource.quotas_and_limits \
+    module.local_platform.null_resource.argocd >/dev/null 2>&1 || true
+fi
+
 terraform apply -auto-approve
