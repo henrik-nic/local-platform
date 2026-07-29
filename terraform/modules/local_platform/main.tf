@@ -143,3 +143,82 @@ done
 SCRIPT
   }
 }
+
+resource "null_resource" "argocd" {
+  depends_on = [null_resource.namespaces]
+
+  triggers = {
+    cluster_instance          = null_resource.k3d_cluster.id
+    scheduling_policy_version = "control-plane-nodeport-v1"
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+CONTEXT="k3d-${var.cluster_name}"
+
+kubectl --context "$${CONTEXT}" apply --server-side -n argocd \
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/argocd-applicationset-controller -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/argocd-dex-server -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/argocd-notifications-controller -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/argocd-redis -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/argocd-repo-server -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/argocd-server -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
+
+CONTROL_PLANE_PATCH='{
+  "spec": {
+    "template": {
+      "spec": {
+        "nodeSelector": {
+          "node-role.kubernetes.io/control-plane": "true"
+        }
+      }
+    }
+  }
+}'
+
+for workload in \
+  deployment/argocd-applicationset-controller \
+  deployment/argocd-dex-server \
+  deployment/argocd-notifications-controller \
+  deployment/argocd-redis \
+  deployment/argocd-repo-server \
+  deployment/argocd-server \
+  statefulset/argocd-application-controller; do
+  kubectl --context "$${CONTEXT}" patch "$${workload}" -n argocd --type merge -p "$${CONTROL_PLANE_PATCH}"
+done
+
+kubectl --context "$${CONTEXT}" patch configmap argocd-cmd-params-cm \
+  -n argocd \
+  --type merge \
+  -p '{"data":{"server.insecure":"true"}}'
+
+kubectl --context "$${CONTEXT}" patch service argocd-server \
+  -n argocd \
+  --type merge \
+  -p '{"spec":{"type":"NodePort","ports":[{"name":"http","port":80,"protocol":"TCP","targetPort":8080,"nodePort":30090},{"name":"https","port":443,"protocol":"TCP","targetPort":8080,"nodePort":30091}]}}'
+
+kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-applicationset-controller -n argocd
+kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-dex-server -n argocd
+kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-notifications-controller -n argocd
+kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-redis -n argocd
+kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-repo-server -n argocd
+kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-server -n argocd
+kubectl --context "$${CONTEXT}" rollout restart statefulset/argocd-application-controller -n argocd
+
+kubectl --context "$${CONTEXT}" rollout status deployment/argocd-applicationset-controller -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status deployment/argocd-dex-server -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status deployment/argocd-notifications-controller -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status deployment/argocd-redis -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status deployment/argocd-repo-server -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status deployment/argocd-server -n argocd --timeout=300s
+kubectl --context "$${CONTEXT}" rollout status statefulset/argocd-application-controller -n argocd --timeout=300s
+SCRIPT
+  }
+}

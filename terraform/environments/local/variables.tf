@@ -26,6 +26,7 @@ variable "namespaces" {
   type        = list(string)
   description = "Namespaces to create in the local cluster."
   default = [
+    "argocd",
     "local-dev",
     "local-test",
     "local-staging",

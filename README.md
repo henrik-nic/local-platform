@@ -13,7 +13,6 @@ It creates a local `k3d` cluster with one control-plane node and three worker no
 
 What is deliberately not installed by default:
 
-- Argo CD
 - Rancher
 - MetalLB
 - Traefik
@@ -136,6 +135,19 @@ Use `destroy-local.sh` when you want a full reset of the cluster, registry, and 
 ## Ports After Bootstrap
 
 The k3d load balancer forwards host ports `30000` through `30100` to the same NodePort range inside the cluster.
+
+Argo CD runs on the control-plane node and is exposed as a NodePort service:
+
+```text
+http://<ubuntu-server-ip>:30090
+```
+
+Initial admin password:
+
+```bash
+kubectl --context k3d-local -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 -d
+```
 
 Example service:
 
