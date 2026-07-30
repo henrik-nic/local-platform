@@ -39,20 +39,13 @@ for cmd in kubectl; do
   fi
 done
 
-HOST="${APP_NAME}-${DEPLOY_ENV}.local.cloud"
-URL="http://${HOST}/"
-
 echo "Verifying deployment for ${APP_NAME} in ${NAMESPACE}..."
 kubectl rollout status "deployment/${APP_NAME}" -n "${NAMESPACE}" --timeout="${TIMEOUT}"
 kubectl wait --for=condition=available "deployment/${APP_NAME}" -n "${NAMESPACE}" --timeout="${TIMEOUT}"
 kubectl get service "${APP_NAME}" -n "${NAMESPACE}" >/dev/null
-kubectl get ingress "${APP_NAME}" -n "${NAMESPACE}" >/dev/null
 
-if [ "${SKIP_HTTP_CHECK}" != "1" ] && command -v curl >/dev/null 2>&1; then
-  echo "Checking application response at ${URL}..."
-  curl --fail --silent --show-error --max-time 10 "${URL}" >/dev/null
-elif [ "${SKIP_HTTP_CHECK}" != "1" ]; then
-  echo "Skipping HTTP check because curl is not installed."
+if [ "${SKIP_HTTP_CHECK}" != "1" ]; then
+  echo "Skipping HTTP check because app services are internal ClusterIP by default."
 fi
 
 echo "Verification passed for ${APP_NAME} ${DEPLOY_ENV}."

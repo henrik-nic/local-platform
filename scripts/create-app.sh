@@ -30,7 +30,7 @@ mkdir -p \
   "${APP_DIR}/overlays/stage" \
   "${APP_DIR}/overlays/prod"
 
-for template in deployment ingress kustomization service; do
+for template in deployment kustomization service; do
   sed "s/__APP_NAME__/${APP_NAME}/g" \
     "${TEMPLATE_DIR}/base/${template}.yaml.tpl" \
     > "${APP_DIR}/base/${template}.yaml"

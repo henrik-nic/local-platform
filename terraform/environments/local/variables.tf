@@ -29,7 +29,6 @@ variable "namespaces" {
     "argocd",
     "cert-manager",
     "cattle-system",
-    "ingress-nginx",
     "local-dev",
     "local-test",
     "local-staging",
@@ -47,12 +46,6 @@ variable "rancher_version" {
   type        = string
   description = "Rancher Helm chart version to install."
   default     = "2.12.1"
-}
-
-variable "ingress_nginx_version" {
-  type        = string
-  description = "ingress-nginx Helm chart version to install."
-  default     = "4.13.0"
 }
 
 variable "app_namespaces" {

@@ -6,21 +6,6 @@ namespace: local-dev
 resources:
   - ../../base
 
-patches:
-  - target:
-      kind: Ingress
-      name: __APP_NAME__
-    patch: |-
-      - op: replace
-        path: /spec/rules/0/host
-        value: __APP_NAME__-dev.local.cloud
-      - op: add
-        path: /spec/tls
-        value:
-          - hosts:
-              - __APP_NAME__-dev.local.cloud
-            secretName: __APP_NAME__-dev-tls
-
 images:
   - name: k3d-local-registry:5000/__APP_NAME__
     newTag: dev

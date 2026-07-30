@@ -34,4 +34,4 @@ kubectl apply -k "${OVERLAY_DIR}"
 
 echo
 echo "${APP_NAME} ${OVERLAY_ENV} deployed."
-echo "URL: http://${APP_NAME}-${OVERLAY_ENV}.local.cloud"
+echo "Service: ${APP_NAME} in ${OVERLAY_ENV}; expose it through host Nginx when needed."

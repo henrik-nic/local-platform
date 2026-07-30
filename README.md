@@ -2,13 +2,12 @@
 
 `local-platform` is a small local Kubernetes platform for development and testing.
 
-It creates a local `k3d` cluster with one control-plane node and three worker nodes. The bootstrap keeps the platform small, but includes the core UI and ingress pieces needed to manage the cluster without a separate reverse proxy.
+It creates a local `k3d` cluster with one control-plane node and three worker nodes. The bootstrap keeps the platform small and leaves hostname routing to the host Nginx instance.
 
 ## What this platform includes
 
 - `k3d` for the local Kubernetes cluster
 - a local Docker registry for app images
-- `ingress-nginx` for hostname routing on host ports `80` and `443`
 - `Argo CD` for GitOps deployments
 - `cert-manager` and `Rancher` for cluster and workload visualization
 - pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`
@@ -18,8 +17,9 @@ What is deliberately not installed by default:
 
 - MetalLB
 - Traefik
+- ingress-nginx
 
-Use `Ingress` for hostname-based external UIs. Use `NodePort` only for quick direct tests. Use `ClusterIP` for internal-only services.
+Use the host Nginx instance for hostname-based external UIs. Use `NodePort` for services that host Nginx should proxy to. Use `ClusterIP` for internal-only services.
 
 ## Who this is for
 
@@ -27,14 +27,14 @@ Use this repo if you want:
 
 - a local Kubernetes platform that can host multiple apps
 - a small cluster without competing load-balancer controllers
-- hostname routing through one ingress controller
+- hostname routing through host Nginx
 - a repeatable bootstrap that another developer can run on a new machine
 
 ## High-level flow
 
 1. Bootstrap the local platform.
 2. Deploy one or more apps.
-3. Expose external UIs with `Ingress`.
+3. Expose external UIs with host Nginx proxy rules.
 4. Keep internal services as `ClusterIP`.
 
 ## Repo layout
@@ -107,7 +107,16 @@ That command:
 - creates or recreates the local `k3d` cluster
 - creates the local namespaces
 - creates a local image registry if needed
-- installs ingress-nginx, Argo CD, cert-manager, and Rancher
+- installs Argo CD, cert-manager, and Rancher
+
+If bootstrap fails or a rebuilt Ubuntu server behaves strangely, run the doctor script first:
+
+```bash
+cd local-platform
+./scripts/doctor-local.sh
+```
+
+It checks host prerequisites, Docker access, required network endpoints, the registry port, k3d state, Kubernetes API access, and the platform pods.
 
 ## Start, stop, and destroy
 
@@ -136,16 +145,18 @@ Use `destroy-local.sh` when you want a full reset of the cluster, registry, and 
 
 ## URLs After Bootstrap
 
-The k3d cluster forwards host ports `80` and `443` to ingress-nginx.
+The rebuilt server is expected to run Nginx on host ports `80` and `443`. The k3d cluster does not bind those ports.
 
 Platform UIs:
 
 ```text
-https://argocd.local.cloud
-https://rancher.local.cloud
+Argo CD HTTP:  http://<server-ip>:30080
+Argo CD HTTPS: https://<server-ip>:30082
+Rancher HTTP:  http://<server-ip>:30081
+Rancher HTTPS: https://<server-ip>:30083
 ```
 
-Make sure the machine running your browser resolves these names to the Ubuntu server IP.
+Use host Nginx to proxy friendly hostnames such as `argocd.local.cloud` and `rancher.local.cloud` to those NodePorts.
 
 Argo CD initial admin password:
 
@@ -163,31 +174,9 @@ kubectl --context k3d-local -n cattle-system get secret bootstrap-secret \
 
 ## Service Exposure Model
 
-- `Ingress`: external UIs and APIs that should be reachable by hostname
-- `NodePort`: quick direct tests on ports `30000-30100`
+- host Nginx: external UIs and APIs that should be reachable by hostname
+- `NodePort`: services exposed to host Nginx on ports `30000-30100`
 - `ClusterIP`: internal services that only other pods should call
-
-Example ingress:
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: my-ui
-spec:
-  ingressClassName: nginx
-  rules:
-    - host: my-ui.local.cloud
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: my-ui
-                port:
-                  number: 80
-```
 
 ## Default local cluster settings
 
@@ -307,22 +296,6 @@ Default dev URL example:
 http://app1-dev.local.cloud
 ```
 
-## Enable app TLS
-
-To generate trusted HTTPS for an app across local environments:
-
-```bash
-cd local-platform
-./scripts/apply-app-tls.sh app1
-```
-
-Example HTTPS URLs after that:
-
-- `https://app1-dev.local.cloud`
-- `https://app1-test.local.cloud`
-- `https://app1-stage.local.cloud`
-- `https://app1-prod.local.cloud`
-
 ## Verify an app deployment
 
 You can run verification directly:
@@ -335,8 +308,8 @@ cd local-platform
 This is useful when:
 
 - a deployment completed but the app is not reachable
-- you want a quick check of deployment, service, ingress, and HTTP response
-- you changed ingress, TLS, or service configuration
+- you want a quick check of deployment and service health
+- you changed service configuration
 
 ## Configuration files you will most likely edit
 
