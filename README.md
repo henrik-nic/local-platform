@@ -2,24 +2,23 @@
 
 `local-platform` is a small local Kubernetes platform for development and testing.
 
-It creates a local `k3d` cluster with one control-plane node and three worker nodes. The bootstrap keeps the platform small and leaves hostname routing to the host Nginx instance.
+It creates a local `k3d` cluster with one control-plane node and three worker nodes. The bootstrap keeps the platform small and leaves public hostname routing to your Docker Nginx container.
 
 ## What this platform includes
 
 - `k3d` for the local Kubernetes cluster
 - a local Docker registry for app images
+- `ingress-nginx` inside Kubernetes, exposed only on host ports `8080` and `8443`
 - `Argo CD` for GitOps deployments
 - `cert-manager` and `Rancher` for cluster and workload visualization
 - pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`
-- host port mappings for NodePort services from `30000` through `30100`
 
 What is deliberately not installed by default:
 
 - MetalLB
 - Traefik
-- ingress-nginx
 
-Use the host Nginx instance for hostname-based external UIs. Use `NodePort` for services that host Nginx should proxy to. Use `ClusterIP` for internal-only services.
+Use your Docker Nginx container for public `80` and `443`. It should proxy to the k3d ingress bridge on host port `8080` for HTTP, or `8443` for HTTPS.
 
 ## Who this is for
 
@@ -27,15 +26,15 @@ Use this repo if you want:
 
 - a local Kubernetes platform that can host multiple apps
 - a small cluster without competing load-balancer controllers
-- hostname routing through host Nginx
+- hostname routing through Docker Nginx
 - a repeatable bootstrap that another developer can run on a new machine
 
 ## High-level flow
 
 1. Bootstrap the local platform.
 2. Deploy one or more apps.
-3. Expose external UIs with host Nginx proxy rules.
-4. Keep internal services as `ClusterIP`.
+3. Expose external UIs with Kubernetes `Ingress`.
+4. Proxy public hostnames from Docker Nginx to k3d ingress on `8080/8443`.
 
 ## Repo layout
 
@@ -107,7 +106,7 @@ That command:
 - creates or recreates the local `k3d` cluster
 - creates the local namespaces
 - creates a local image registry if needed
-- installs Argo CD, cert-manager, and Rancher
+- installs ingress-nginx, Argo CD, cert-manager, and Rancher
 
 If bootstrap fails or a rebuilt Ubuntu server behaves strangely, run the doctor script first:
 
@@ -116,7 +115,7 @@ cd local-platform
 ./scripts/doctor-local.sh
 ```
 
-It checks host prerequisites, Docker access, required network endpoints, the registry port, k3d state, Kubernetes API access, and the platform pods.
+It checks host prerequisites, Docker access, required network endpoints, the registry and ingress bridge ports, k3d state, Kubernetes API access, and the platform pods.
 
 ## Start, stop, and destroy
 
@@ -145,18 +144,26 @@ Use `destroy-local.sh` when you want a full reset of the cluster, registry, and 
 
 ## URLs After Bootstrap
 
-The rebuilt server is expected to run Nginx on host ports `80` and `443`. The k3d cluster does not bind those ports.
+Your Docker Nginx container is expected to own public host ports `80` and `443`. The k3d cluster only binds host ports `8080` and `8443` for Kubernetes ingress.
 
 Platform UIs:
 
 ```text
-Argo CD HTTP:  http://<server-ip>:30080
-Argo CD HTTPS: https://<server-ip>:30082
-Rancher HTTP:  http://<server-ip>:30081
-Rancher HTTPS: https://<server-ip>:30083
+Argo CD:  http://argocd.local.cloud
+Rancher:  http://rancher.local.cloud
 ```
 
-Use host Nginx to proxy friendly hostnames such as `argocd.local.cloud` and `rancher.local.cloud` to those NodePorts.
+Your Docker Nginx container should proxy those hostnames to `http://host.docker.internal:8080` and preserve the original Host header.
+
+Example Docker Nginx config:
+
+- [docs/nginx/local-platform.conf](/Users/henrikjansson/GitHub/local-platform/docs/nginx/local-platform.conf:1)
+
+On Linux Docker, make sure the Nginx container has this host mapping:
+
+```bash
+--add-host=host.docker.internal:host-gateway
+```
 
 Argo CD initial admin password:
 
@@ -174,9 +181,9 @@ kubectl --context k3d-local -n cattle-system get secret bootstrap-secret \
 
 ## Service Exposure Model
 
-- host Nginx: external UIs and APIs that should be reachable by hostname
-- `NodePort`: services exposed to host Nginx on ports `30000-30100`
-- `ClusterIP`: internal services that only other pods should call
+- Docker Nginx: public `80/443` and hostname routing
+- Kubernetes `Ingress`: routes inside the cluster
+- `ClusterIP`: normal internal services behind ingress
 
 ## Default local cluster settings
 

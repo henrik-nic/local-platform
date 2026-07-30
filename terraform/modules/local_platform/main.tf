@@ -42,7 +42,8 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --registry-use k3d-local-registry:5000 \
     --k3s-arg "--disable=traefik@server:*" \
     --k3s-arg "--disable=servicelb@server:*" \
-    --port "30000-30100:30000-30100@server:0"
+    --port "8080:30080@server:0" \
+    --port "8443:30443@server:0"
 fi
 SCRIPT
   }
@@ -167,12 +168,60 @@ SCRIPT
   }
 }
 
-resource "null_resource" "argocd" {
+resource "null_resource" "ingress_nginx" {
   depends_on = [null_resource.namespaces, null_resource.remove_traefik]
 
   triggers = {
+    cluster_instance      = null_resource.k3d_cluster.id
+    ingress_nginx_version = var.ingress_nginx_version
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+CONTEXT="k3d-${var.cluster_name}"
+VALUES_FILE="$(mktemp)"
+trap 'rm -f "$${VALUES_FILE}"' EXIT
+
+helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/null 2>&1 || true
+helm repo update ingress-nginx
+
+cat > "$${VALUES_FILE}" <<YAML
+controller:
+  replicaCount: 1
+  ingressClassResource:
+    default: true
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: "true"
+  service:
+    type: NodePort
+    nodePorts:
+      http: 30080
+      https: 30443
+YAML
+
+helm --kube-context "$${CONTEXT}" upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+  --namespace ingress-nginx \
+  --create-namespace \
+  --version "${var.ingress_nginx_version}" \
+  --wait \
+  --timeout 10m \
+  --values "$${VALUES_FILE}"
+
+kubectl --context "$${CONTEXT}" rollout status deployment/ingress-nginx-controller -n ingress-nginx --timeout=300s
+SCRIPT
+  }
+}
+
+resource "null_resource" "argocd" {
+  depends_on = [null_resource.namespaces, null_resource.ingress_nginx]
+
+  triggers = {
     cluster_instance          = null_resource.k3d_cluster.id
-    scheduling_policy_version = "control-plane-nodeport-v1"
+    scheduling_policy_version = "control-plane-ingress-v2"
   }
 
   provisioner "local-exec" {
@@ -225,7 +274,28 @@ kubectl --context "$${CONTEXT}" patch configmap argocd-cmd-params-cm \
 kubectl --context "$${CONTEXT}" patch service argocd-server \
   -n argocd \
   --type merge \
-  -p '{"spec":{"type":"NodePort","ports":[{"name":"http","port":80,"protocol":"TCP","targetPort":8080,"nodePort":30080},{"name":"https","port":443,"protocol":"TCP","targetPort":8080,"nodePort":30082}]}}'
+  -p '{"spec":{"type":"ClusterIP","ports":[{"name":"http","port":80,"protocol":"TCP","targetPort":8080},{"name":"https","port":443,"protocol":"TCP","targetPort":8080}]}}'
+
+cat <<YAML | kubectl --context "$${CONTEXT}" apply -f -
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server
+  namespace: argocd
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: argocd.local.cloud
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  number: 80
+YAML
 
 kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-applicationset-controller -n argocd
 kubectl --context "$${CONTEXT}" rollout restart deployment/argocd-dex-server -n argocd
@@ -281,12 +351,12 @@ SCRIPT
 }
 
 resource "null_resource" "rancher" {
-  depends_on = [null_resource.cert_manager, null_resource.remove_traefik]
+  depends_on = [null_resource.cert_manager, null_resource.ingress_nginx]
 
   triggers = {
     cert_manager_instance     = null_resource.cert_manager.id
     rancher_version           = var.rancher_version
-    scheduling_policy_version = "control-plane-nodeport-v1"
+    scheduling_policy_version = "control-plane-ingress-v2"
   }
 
   provisioner "local-exec" {
@@ -307,7 +377,10 @@ hostname: rancher.local.cloud
 bootstrapPassword: admin
 replicas: 1
 ingress:
-  enabled: false
+  enabled: true
+  ingressClassName: nginx
+  tls:
+    source: rancher
 nodeSelector:
   node-role.kubernetes.io/control-plane: "true"
 YAML
@@ -319,11 +392,6 @@ helm --kube-context "$${CONTEXT}" upgrade --install rancher rancher-stable/ranch
   --wait \
   --timeout 10m \
   --values "$${VALUES_FILE}"
-
-kubectl --context "$${CONTEXT}" patch service rancher \
-  -n cattle-system \
-  --type merge \
-  -p '{"spec":{"type":"NodePort","ports":[{"name":"http","port":80,"protocol":"TCP","targetPort":80,"nodePort":30081},{"name":"https-internal","port":443,"protocol":"TCP","targetPort":443,"nodePort":30083}]}}'
 
 kubectl --context "$${CONTEXT}" rollout status deployment/rancher -n cattle-system --timeout=600s
 SCRIPT

@@ -99,13 +99,16 @@ fi
 section "Network dependencies"
 check_url "Kubernetes apt packages" "https://pkgs.k8s.io/core:/stable:/v1.30/deb/Release"
 check_url "HashiCorp apt packages" "https://apt.releases.hashicorp.com/"
+check_url "ingress-nginx chart repo" "https://kubernetes.github.io/ingress-nginx/index.yaml"
 check_url "Rancher chart repo" "https://releases.rancher.com/server-charts/stable/index.yaml"
 check_url "Argo CD install manifest" "https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml"
 check_url "cert-manager install manifest" "https://github.com/cert-manager/cert-manager/releases/download/v1.18.2/cert-manager.yaml"
 
 section "Host ports"
-warn "host ports 80 and 443 are expected to be owned by host Nginx, not k3d"
+warn "host ports 80 and 443 are expected to be owned by your Docker Nginx container"
 check_port 5001
+check_port 8080
+check_port 8443
 
 section "k3d"
 if have k3d; then
@@ -130,7 +133,7 @@ if have kubectl; then
     pass "Kubernetes API is reachable"
     kubectl --context "${CONTEXT}" get nodes -o wide
 
-    for namespace in argocd cert-manager cattle-system; do
+    for namespace in ingress-nginx argocd cert-manager cattle-system; do
       printf '\nPods in %s:\n' "${namespace}"
       kubectl --context "${CONTEXT}" get pods -n "${namespace}" -o wide 2>/dev/null || true
     done

@@ -32,7 +32,7 @@ case "${DEPLOY_ENV}" in
     ;;
 esac
 
-for cmd in kubectl; do
+for cmd in kubectl curl; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
     echo "Missing required command: ${cmd}" >&2
     exit 1
@@ -43,9 +43,13 @@ echo "Verifying deployment for ${APP_NAME} in ${NAMESPACE}..."
 kubectl rollout status "deployment/${APP_NAME}" -n "${NAMESPACE}" --timeout="${TIMEOUT}"
 kubectl wait --for=condition=available "deployment/${APP_NAME}" -n "${NAMESPACE}" --timeout="${TIMEOUT}"
 kubectl get service "${APP_NAME}" -n "${NAMESPACE}" >/dev/null
+kubectl get ingress "${APP_NAME}" -n "${NAMESPACE}" >/dev/null
 
 if [ "${SKIP_HTTP_CHECK}" != "1" ]; then
-  echo "Skipping HTTP check because app services are internal ClusterIP by default."
+  echo "Checking application response through k3d ingress on localhost:8080..."
+  curl --fail --silent --show-error --max-time 10 \
+    --header "Host: ${APP_NAME}-${DEPLOY_ENV}.local.cloud" \
+    "http://127.0.0.1:8080/" >/dev/null
 fi
 
 echo "Verification passed for ${APP_NAME} ${DEPLOY_ENV}."

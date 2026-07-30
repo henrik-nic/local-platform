@@ -21,6 +21,7 @@ if ! k3d cluster list 2>/dev/null | awk '{print $1}' | grep -qx "local"; then
     module.local_platform.null_resource.namespaces \
     module.local_platform.null_resource.quotas_and_limits \
     module.local_platform.null_resource.remove_traefik \
+    module.local_platform.null_resource.ingress_nginx \
     module.local_platform.null_resource.argocd \
     module.local_platform.null_resource.cert_manager \
     module.local_platform.null_resource.rancher >/dev/null 2>&1 || true
