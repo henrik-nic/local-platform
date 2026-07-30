@@ -37,3 +37,8 @@ variable "rancher_version" {
   type        = string
   description = "Rancher Helm chart version to install."
 }
+
+variable "ingress_nginx_version" {
+  type        = string
+  description = "ingress-nginx Helm chart version to install."
+}

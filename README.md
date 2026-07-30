@@ -2,24 +2,24 @@
 
 `local-platform` is a small local Kubernetes platform for development and testing.
 
-It creates a local `k3d` cluster with one control-plane node and three worker nodes. The default bootstrap intentionally avoids bundled platform services so the cluster stays predictable and manageable.
+It creates a local `k3d` cluster with one control-plane node and three worker nodes. The bootstrap keeps the platform small, but includes the core UI and ingress pieces needed to manage the cluster without a separate reverse proxy.
 
 ## What this platform includes
 
 - `k3d` for the local Kubernetes cluster
 - a local Docker registry for app images
+- `ingress-nginx` for hostname routing on host ports `80` and `443`
+- `Argo CD` for GitOps deployments
+- `cert-manager` and `Rancher` for cluster and workload visualization
 - pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`
 - host port mappings for NodePort services from `30000` through `30100`
 
 What is deliberately not installed by default:
 
-- Rancher
 - MetalLB
 - Traefik
-- cert-manager
-- nginx ingress
 
-Use `NodePort` for services that should be reachable from outside the cluster. Use `ClusterIP` for internal-only services.
+Use `Ingress` for hostname-based external UIs. Use `NodePort` only for quick direct tests. Use `ClusterIP` for internal-only services.
 
 ## Who this is for
 
@@ -27,14 +27,14 @@ Use this repo if you want:
 
 - a local Kubernetes platform that can host multiple apps
 - a small cluster without competing load-balancer controllers
-- explicit service exposure through `NodePort`
+- hostname routing through one ingress controller
 - a repeatable bootstrap that another developer can run on a new machine
 
 ## High-level flow
 
 1. Bootstrap the local platform.
 2. Deploy one or more apps.
-3. Expose external UIs with `NodePort` values between `30000` and `30100`.
+3. Expose external UIs with `Ingress`.
 4. Keep internal services as `ClusterIP`.
 
 ## Repo layout
@@ -85,6 +85,7 @@ You need:
 - `terraform`
 - `kubectl`
 - `k3d`
+- `helm`
 
 Notes:
 
@@ -106,6 +107,7 @@ That command:
 - creates or recreates the local `k3d` cluster
 - creates the local namespaces
 - creates a local image registry if needed
+- installs ingress-nginx, Argo CD, cert-manager, and Rancher
 
 ## Start, stop, and destroy
 
@@ -132,56 +134,60 @@ cd local-platform
 
 Use `destroy-local.sh` when you want a full reset of the cluster, registry, and Terraform-managed platform resources.
 
-## Ports After Bootstrap
+## URLs After Bootstrap
 
-The k3d load balancer forwards host ports `30000` through `30100` to the same NodePort range inside the cluster.
+The k3d cluster forwards host ports `80` and `443` to ingress-nginx.
 
-Argo CD runs on the control-plane node and is exposed as a NodePort service:
+Platform UIs:
 
 ```text
-http://<ubuntu-server-ip>:30090
+https://argocd.local.cloud
+https://rancher.local.cloud
 ```
 
-Initial admin password:
+Make sure the machine running your browser resolves these names to the Ubuntu server IP.
+
+Argo CD initial admin password:
 
 ```bash
 kubectl --context k3d-local -n argocd get secret argocd-initial-admin-secret \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Example service:
+Rancher bootstrap password:
 
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: my-ui
-spec:
-  type: NodePort
-  selector:
-    app: my-ui
-  ports:
-    - port: 80
-      targetPort: 8080
-      nodePort: 30080
-```
-
-Reach it from the Ubuntu server or another machine that can reach the Ubuntu server:
-
-```text
-http://<ubuntu-server-ip>:30080
+```bash
+kubectl --context k3d-local -n cattle-system get secret bootstrap-secret \
+  -o go-template='{{.data.bootstrapPassword|base64decode}}{{ "\n" }}'
 ```
 
 ## Service Exposure Model
 
-- `NodePort`: external UIs and APIs you want to open from outside the cluster
+- `Ingress`: external UIs and APIs that should be reachable by hostname
+- `NodePort`: quick direct tests on ports `30000-30100`
 - `ClusterIP`: internal services that only other pods should call
 
-Recommendations:
+Example ingress:
 
-- choose explicit `nodePort` values in `30000-30100`
-- avoid `LoadBalancer` unless you intentionally install and configure a load-balancer controller
-- install an ingress controller later only if hostname routing becomes worth the extra moving parts
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: my-ui
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: my-ui.local.cloud
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: my-ui
+                port:
+                  number: 80
+```
 
 ## Default local cluster settings
 
