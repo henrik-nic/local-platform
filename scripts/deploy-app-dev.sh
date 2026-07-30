@@ -34,4 +34,4 @@ kubectl apply -k "${OVERLAY_DIR}"
 
 echo
 echo "${APP_NAME} ${OVERLAY_ENV} deployed."
-echo "Ingress: http://${APP_NAME}-${OVERLAY_ENV}.local.cloud via host Nginx -> k3d ingress"
+echo "Ingress: http://${APP_NAME}-${OVERLAY_ENV}.local.cloud via Docker Nginx -> k3d ingress"

@@ -32,12 +32,17 @@ case "${DEPLOY_ENV}" in
     ;;
 esac
 
-for cmd in kubectl curl; do
+for cmd in kubectl; do
   if ! command -v "${cmd}" >/dev/null 2>&1; then
     echo "Missing required command: ${cmd}" >&2
     exit 1
   fi
 done
+
+if [ "${SKIP_HTTP_CHECK}" != "1" ] && ! command -v curl >/dev/null 2>&1; then
+  echo "Missing required command: curl" >&2
+  exit 1
+fi
 
 echo "Verifying deployment for ${APP_NAME} in ${NAMESPACE}..."
 kubectl rollout status "deployment/${APP_NAME}" -n "${NAMESPACE}" --timeout="${TIMEOUT}"
