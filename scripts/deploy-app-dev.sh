@@ -34,4 +34,4 @@ kubectl apply -k "${OVERLAY_DIR}"
 
 echo
 echo "${APP_NAME} ${OVERLAY_ENV} deployed."
-echo "URL: http://${APP_NAME}-${OVERLAY_ENV}.local.cloud:8080"
+echo "URL: http://${APP_NAME}-${OVERLAY_ENV}.local.cloud"

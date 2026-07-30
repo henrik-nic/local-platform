@@ -304,7 +304,7 @@ This command performs a local verification step after deployment.
 Default dev URL example:
 
 ```text
-http://app1-dev.local.cloud:8080
+http://app1-dev.local.cloud
 ```
 
 ## Enable app TLS
@@ -318,10 +318,10 @@ cd local-platform
 
 Example HTTPS URLs after that:
 
-- `https://app1-dev.local.cloud:8443`
-- `https://app1-test.local.cloud:8443`
-- `https://app1-stage.local.cloud:8443`
-- `https://app1-prod.local.cloud:8443`
+- `https://app1-dev.local.cloud`
+- `https://app1-test.local.cloud`
+- `https://app1-stage.local.cloud`
+- `https://app1-prod.local.cloud`
 
 ## Verify an app deployment
 

@@ -40,7 +40,7 @@ for cmd in kubectl; do
 done
 
 HOST="${APP_NAME}-${DEPLOY_ENV}.local.cloud"
-URL="http://${HOST}:8080/"
+URL="http://${HOST}/"
 
 echo "Verifying deployment for ${APP_NAME} in ${NAMESPACE}..."
 kubectl rollout status "deployment/${APP_NAME}" -n "${NAMESPACE}" --timeout="${TIMEOUT}"
