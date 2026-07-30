@@ -27,11 +27,25 @@ variable "namespaces" {
   description = "Namespaces to create in the local cluster."
   default = [
     "argocd",
+    "cert-manager",
+    "cattle-system",
     "local-dev",
     "local-test",
     "local-staging",
     "local-prod-sim",
   ]
+}
+
+variable "cert_manager_version" {
+  type        = string
+  description = "cert-manager version to install."
+  default     = "v1.18.2"
+}
+
+variable "rancher_version" {
+  type        = string
+  description = "Rancher Helm chart version to install."
+  default     = "2.12.1"
 }
 
 variable "app_namespaces" {

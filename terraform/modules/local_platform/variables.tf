@@ -27,3 +27,13 @@ variable "app_namespaces" {
   type        = list(string)
   description = "Application namespaces that should receive quotas and defaults."
 }
+
+variable "cert_manager_version" {
+  type        = string
+  description = "cert-manager version to install for Rancher."
+}
+
+variable "rancher_version" {
+  type        = string
+  description = "Rancher Helm chart version to install."
+}

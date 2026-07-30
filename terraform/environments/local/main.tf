@@ -18,4 +18,6 @@ module "local_platform" {
   agent_count    = var.agent_count
   namespaces     = var.namespaces
   app_namespaces = var.app_namespaces
+  cert_manager_version = var.cert_manager_version
+  rancher_version      = var.rancher_version
 }
