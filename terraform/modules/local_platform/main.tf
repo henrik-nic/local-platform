@@ -42,8 +42,8 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --registry-use k3d-local-registry:5000 \
     --k3s-arg "--disable=traefik@server:*" \
     --k3s-arg "--disable=servicelb@server:*" \
-    --port "80:30080@server:0" \
-    --port "443:30443@server:0" \
+    --port "80:80@server:0" \
+    --port "443:443@server:0" \
     --port "30000-30100:30000-30100@server:0"
 fi
 SCRIPT
@@ -126,11 +126,10 @@ controller:
     default: true
   nodeSelector:
     node-role.kubernetes.io/control-plane: "true"
+  hostPort:
+    enabled: true
   service:
-    type: NodePort
-    nodePorts:
-      http: 30080
-      https: 30443
+    type: ClusterIP
 YAML
 
 helm --kube-context "$${CONTEXT}" upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
