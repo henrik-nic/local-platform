@@ -222,3 +222,87 @@ kubectl --context "$${CONTEXT}" rollout status statefulset/argocd-application-co
 SCRIPT
   }
 }
+
+resource "null_resource" "cert_manager" {
+  depends_on = [null_resource.namespaces]
+
+  triggers = {
+    cluster_instance     = null_resource.k3d_cluster.id
+    cert_manager_version = var.cert_manager_version
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+CONTEXT="k3d-${var.cluster_name}"
+
+kubectl --context "$${CONTEXT}" apply \
+  -f "https://github.com/cert-manager/cert-manager/releases/download/${var.cert_manager_version}/cert-manager.yaml"
+
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/cert-manager \
+  -n cert-manager \
+  --timeout=300s
+
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/cert-manager-webhook \
+  -n cert-manager \
+  --timeout=300s
+
+kubectl --context "$${CONTEXT}" wait --for=condition=Available deployment/cert-manager-cainjector \
+  -n cert-manager \
+  --timeout=300s
+SCRIPT
+  }
+}
+
+resource "null_resource" "rancher" {
+  depends_on = [null_resource.cert_manager]
+
+  triggers = {
+    cert_manager_instance     = null_resource.cert_manager.id
+    rancher_version           = var.rancher_version
+    scheduling_policy_version = "control-plane-nodeport-v1"
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+CONTEXT="k3d-${var.cluster_name}"
+VALUES_FILE="$(mktemp)"
+trap 'rm -f "$${VALUES_FILE}"' EXIT
+
+helm repo add rancher-stable https://releases.rancher.com/server-charts/stable >/dev/null 2>&1 || true
+helm repo update rancher-stable
+
+cat > "$${VALUES_FILE}" <<YAML
+hostname: rancher.local
+bootstrapPassword: admin
+replicas: 1
+ingress:
+  enabled: false
+nodeSelector:
+  node-role.kubernetes.io/control-plane: "true"
+YAML
+
+helm --kube-context "$${CONTEXT}" upgrade --install rancher rancher-stable/rancher \
+  --namespace cattle-system \
+  --create-namespace \
+  --version "${var.rancher_version}" \
+  --wait \
+  --timeout 10m \
+  --values "$${VALUES_FILE}"
+
+kubectl --context "$${CONTEXT}" patch service rancher \
+  -n cattle-system \
+  --type merge \
+  -p '{"spec":{"type":"NodePort","ports":[{"name":"http","port":80,"protocol":"TCP","targetPort":80,"nodePort":30092},{"name":"https-internal","port":443,"protocol":"TCP","targetPort":443,"nodePort":30093}]}}'
+
+kubectl --context "$${CONTEXT}" rollout status deployment/rancher -n cattle-system --timeout=600s
+SCRIPT
+  }
+}
