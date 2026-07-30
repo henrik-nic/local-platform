@@ -98,8 +98,31 @@ SCRIPT
   }
 }
 
+resource "null_resource" "remove_traefik" {
+  depends_on = [null_resource.node_scheduling]
+
+  triggers = {
+    cluster_instance = null_resource.k3d_cluster.id
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+CONTEXT="k3d-${var.cluster_name}"
+
+kubectl --context "$${CONTEXT}" -n kube-system delete helmchart traefik traefik-crd --ignore-not-found
+kubectl --context "$${CONTEXT}" -n kube-system delete deployment traefik --ignore-not-found
+kubectl --context "$${CONTEXT}" -n kube-system delete service traefik --ignore-not-found
+kubectl --context "$${CONTEXT}" -n kube-system delete ingressclass traefik --ignore-not-found
+SCRIPT
+  }
+}
+
 resource "null_resource" "ingress_nginx" {
-  depends_on = [null_resource.namespaces]
+  depends_on = [null_resource.namespaces, null_resource.remove_traefik]
 
   triggers = {
     cluster_instance      = null_resource.k3d_cluster.id
