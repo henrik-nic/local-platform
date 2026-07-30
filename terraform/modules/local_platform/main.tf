@@ -42,8 +42,8 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --registry-use k3d-local-registry:5000 \
     --k3s-arg "--disable=traefik@server:*" \
     --k3s-arg "--disable=servicelb@server:*" \
-    --port "80:30080@loadbalancer" \
-    --port "443:30443@loadbalancer" \
+    --port "80:30080@server:0" \
+    --port "443:30443@server:0" \
     --port "30000-30100:30000-30100@server:0"
 fi
 SCRIPT
