@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fortune Terminal</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101318;
+        --panel: #171c23;
+        --line: #2b3541;
+        --text: #e8edf2;
+        --muted: #9aa8b5;
+        --accent: #5eead4;
+        --accent-2: #f6c177;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at 20% 10%, rgba(94, 234, 212, 0.12), transparent 30%),
+          radial-gradient(circle at 80% 80%, rgba(246, 193, 119, 0.10), transparent 28%),
+          var(--bg);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      }
+
+      main {
+        width: min(720px, calc(100vw - 32px));
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(23, 28, 35, 0.94);
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.38);
+        overflow: hidden;
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        background: #12171d;
+      }
+
+      .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--accent-2);
+      }
+
+      .dot:nth-child(2) {
+        background: #ea6f91;
+      }
+
+      .dot:nth-child(3) {
+        background: var(--accent);
+      }
+
+      .title {
+        margin-left: 8px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .screen {
+        padding: 28px;
+      }
+
+      h1 {
+        margin: 0 0 18px;
+        font-size: clamp(26px, 5vw, 44px);
+        line-height: 1.05;
+        letter-spacing: 0;
+      }
+
+      p {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+
+      .fortune {
+        min-height: 116px;
+        margin: 24px 0;
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #0d1116;
+        color: var(--accent);
+        font-size: 18px;
+        line-height: 1.55;
+      }
+
+      button {
+        border: 1px solid var(--accent);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text);
+        cursor: pointer;
+        font: inherit;
+        padding: 12px 16px;
+      }
+
+      button:hover,
+      button:focus-visible {
+        background: rgba(94, 234, 212, 0.12);
+        outline: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="bar">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="title">fortune-terminal.local</span>
+      </div>
+      <section class="screen">
+        <h1>Fortune Terminal</h1>
+        <p>Small container. Big local-platform energy.</p>
+        <div class="fortune" id="fortune"></div>
+        <button type="button" id="again">New fortune</button>
+      </section>
+    </main>
+
+    <script>
+      const fortunes = [
+        "Ship the tiny thing. Tiny things become platforms when they behave.",
+        "A green pod is worth two heroic explanations.",
+        "Your ingress knows the way. Your firewall knows the boundary.",
+        "Today is a good day to delete one public port.",
+        "If it listens on 8080, it may yet become legendary.",
+        "The cluster is local. The ambition is not."
+      ];
+
+      const fortune = document.querySelector("#fortune");
+      const again = document.querySelector("#again");
+
+      function drawFortune() {
+        fortune.textContent = fortunes[Math.floor(Math.random() * fortunes.length)];
+      }
+
+      again.addEventListener("click", drawFortune);
+      drawFortune();
+    </script>
+  </body>
+</html>
