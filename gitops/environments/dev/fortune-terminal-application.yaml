@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fortune-terminal-dev
+  namespace: argocd
+spec:
+  project: local-dev
+  source:
+    repoURL: git@github.com:henrik-nic/local-platform.git
+    targetRevision: main
+    path: gitops/apps/fortune-terminal/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: local-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

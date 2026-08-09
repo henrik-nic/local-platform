@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: fortune-terminal-prod
+  namespace: argocd
+spec:
+  project: local-prod-sim
+  source:
+    repoURL: git@github.com:henrik-nic/local-platform.git
+    targetRevision: main
+    path: gitops/apps/fortune-terminal/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: local-prod-sim
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
