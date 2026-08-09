@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+data:
+  accounts.devuser: apiKey, login
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  policy.default: role:readonly
+  policy.csv: |
+    p, role:devuser, applications, get, local-dev/*, allow
+    p, role:devuser, applications, create, local-dev/*, allow
+    p, role:devuser, applications, update, local-dev/*, allow
+    p, role:devuser, applications, delete, local-dev/*, allow
+    p, role:devuser, applications, sync, local-dev/*, allow
+    p, role:devuser, applications, action/*, local-dev/*, allow
+    p, role:devuser, logs, get, local-dev/*, allow
+    p, role:devuser, exec, create, local-dev/*, allow
+    p, role:devuser, projects, get, local-dev, allow
+    g, devuser, role:devuser
+  scopes: '[groups]'

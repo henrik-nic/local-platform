@@ -42,16 +42,29 @@ for env_name in dev test stage prod; do
     > "${APP_DIR}/overlays/${env_name}/kustomization.yaml"
 
   case "${env_name}" in
-    dev) namespace="local-dev" ;;
-    test) namespace="local-test" ;;
-    stage) namespace="local-staging" ;;
-    prod) namespace="local-prod-sim" ;;
+    dev)
+      namespace="local-dev"
+      project_name="local-dev"
+      ;;
+    test)
+      namespace="local-test"
+      project_name="local-test"
+      ;;
+    stage)
+      namespace="local-staging"
+      project_name="local-stage"
+      ;;
+    prod)
+      namespace="local-prod-sim"
+      project_name="local-prod-sim"
+      ;;
   esac
 
   sed \
     -e "s/__APP_NAME__/${APP_NAME}/g" \
     -e "s/__ENV_NAME__/${env_name}/g" \
     -e "s/__NAMESPACE__/${namespace}/g" \
+    -e "s/__PROJECT_NAME__/${project_name}/g" \
     "${TEMPLATE_DIR}/application.yaml.tpl" \
     > "${ROOT_DIR}/gitops/environments/${env_name}/${APP_NAME}-application.yaml"
 done
