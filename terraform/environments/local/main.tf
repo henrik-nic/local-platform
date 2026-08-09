@@ -12,13 +12,15 @@ terraform {
 module "local_platform" {
   source = "../../modules/local_platform"
 
-  cluster_name          = var.cluster_name
-  server_count          = var.server_count
-  k3s_image             = var.k3s_image
-  agent_count           = var.agent_count
-  namespaces            = var.namespaces
-  app_namespaces        = var.app_namespaces
-  cert_manager_version  = var.cert_manager_version
-  rancher_version       = var.rancher_version
-  ingress_nginx_version = var.ingress_nginx_version
+  cluster_name               = var.cluster_name
+  server_count               = var.server_count
+  k3s_image                  = var.k3s_image
+  agent_count                = var.agent_count
+  namespaces                 = var.namespaces
+  app_namespaces             = var.app_namespaces
+  cert_manager_version       = var.cert_manager_version
+  rancher_version            = var.rancher_version
+  ingress_nginx_version      = var.ingress_nginx_version
+  host_bind_address          = var.host_bind_address
+  rancher_bootstrap_password = var.rancher_bootstrap_password
 }

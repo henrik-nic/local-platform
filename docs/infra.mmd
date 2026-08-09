@@ -1,0 +1,74 @@
+flowchart TB
+  user["Browser / developer"]
+  nginx["Reverse proxy<br/>public 80 / 443 only if intentional<br/>hostname routing"]
+  registry["k3d local registry<br/>localhost:5001"]
+
+  subgraph repo["local-platform repo"]
+    bootstrap["scripts/bootstrap-local.sh"]
+    terraform["terraform/environments/local<br/>module local_platform"]
+    appTemplates["gitops/templates/app"]
+    envApps["gitops/environments<br/>dev / test / stage / prod"]
+  end
+
+  subgraph cluster["k3d-local cluster<br/>k3s rancher/k3s:v1.33.3-k3s1"]
+    server["server-0<br/>control plane<br/>localhost 8080 / 8443<br/>NodePorts 30080 / 30443"]
+    workers["agent-0..2<br/>worker nodes"]
+
+    subgraph ingressNs["namespace: ingress-nginx"]
+      ingress["ingress-nginx controller<br/>default IngressClass<br/>NodePort service"]
+    end
+
+    subgraph argocdNs["namespace: argocd"]
+      argocd["Argo CD<br/>server + controllers"]
+      argocdIngress["Ingress<br/>argocd.local.cloud"]
+    end
+
+    subgraph certNs["namespace: cert-manager"]
+      certManager["cert-manager<br/>controller / webhook / cainjector"]
+    end
+
+    subgraph rancherNs["namespace: cattle-system"]
+      rancher["Rancher<br/>hostname rancher.local.cloud"]
+      rancherIngress["Ingress<br/>rancher.local.cloud"]
+    end
+
+    subgraph appNs["app namespaces"]
+      dev["local-dev<br/>quota + limits"]
+      test["local-test<br/>quota + limits"]
+      stage["local-staging<br/>quota + limits"]
+      prod["local-prod-sim<br/>quota + limits"]
+    end
+  end
+
+  user -->|"argocd.local.cloud / rancher.local.cloud / app hostnames"| nginx
+  nginx -->|"proxy to 127.0.0.1:8080 / 8443"| server
+  server --> ingress
+  ingress --> argocdIngress --> argocd
+  ingress --> rancherIngress --> rancher
+  ingress --> dev
+  ingress --> test
+  ingress --> stage
+  ingress --> prod
+
+  bootstrap -->|"terraform init / apply"| terraform
+  terraform -->|"creates or recreates"| cluster
+  terraform -->|"k3d registry create"| registry
+  terraform -->|"disables Traefik + ServiceLB"| server
+  terraform -->|"labels nodes"| server
+  terraform -->|"labels nodes"| workers
+  terraform -->|"installs"| ingress
+  terraform -->|"installs"| argocd
+  terraform -->|"installs"| certManager
+  terraform -->|"installs via Helm"| rancher
+  terraform -->|"creates namespaces + policies"| appNs
+
+  appTemplates -->|"scripts/create-app.sh scaffolds"| envApps
+  envApps -->|"Argo CD Application manifests"| argocd
+  argocd -->|"syncs workloads"| dev
+  argocd -->|"syncs workloads"| test
+  argocd -->|"syncs workloads"| stage
+  argocd -->|"syncs workloads"| prod
+  registry -->|"app images"| dev
+  registry -->|"app images"| test
+  registry -->|"app images"| stage
+  registry -->|"app images"| prod

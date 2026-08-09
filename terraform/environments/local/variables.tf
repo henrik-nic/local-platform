@@ -65,3 +65,21 @@ variable "app_namespaces" {
     "local-prod-sim",
   ]
 }
+
+variable "host_bind_address" {
+  type        = string
+  description = "Host address used for k3d ingress port bindings. Keep this on localhost for public-IP machines."
+  default     = "127.0.0.1"
+}
+
+variable "rancher_bootstrap_password" {
+  type        = string
+  description = "Initial Rancher admin bootstrap password. Override with TF_VAR_rancher_bootstrap_password."
+  sensitive   = true
+  default     = "change-this-local-password"
+
+  validation {
+    condition     = lower(var.rancher_bootstrap_password) != "admin" && length(var.rancher_bootstrap_password) >= 12
+    error_message = "rancher_bootstrap_password must not be admin and must be at least 12 characters."
+  }
+}

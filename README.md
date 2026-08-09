@@ -2,23 +2,23 @@
 
 `local-platform` is a small local Kubernetes platform for development and testing.
 
-It creates a local `k3d` cluster with one control-plane node and three worker nodes. The bootstrap keeps the platform small and leaves public hostname routing to your Docker Nginx container.
+It creates a local `k3d` cluster with one control-plane node and three worker nodes. The hardened default keeps Kubernetes ingress bound to localhost so a public-IP host does not expose the cluster by accident.
 
 ## What this platform includes
 
 - `k3d` for the local Kubernetes cluster
 - a local Docker registry for app images
-- `ingress-nginx` inside Kubernetes, exposed only on host ports `8080` and `8443`
+- `ingress-nginx` inside Kubernetes, exposed only on localhost host ports `8080` and `8443`
 - `Argo CD` for GitOps deployments
 - `cert-manager` and `Rancher` for cluster and workload visualization
-- pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`
+- pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`, with app namespace Pod Security labels, quotas, limits, and default ingress isolation
 
 What is deliberately not installed by default:
 
 - MetalLB
 - Traefik
 
-Use your Docker Nginx container for public `80` and `443`. It should proxy to the k3d ingress bridge on host port `8080` for HTTP, or `8443` for HTTPS.
+If you intentionally publish apps on `80` and `443`, put a reverse proxy in front of the localhost-only k3d ingress bridge. On a public-IP machine, do not expose `8080`, `8443`, or the local registry directly.
 
 ## Who this is for
 
@@ -26,7 +26,7 @@ Use this repo if you want:
 
 - a local Kubernetes platform that can host multiple apps
 - a small cluster without competing load-balancer controllers
-- hostname routing through Docker Nginx
+- hostname routing through a local reverse proxy
 - a repeatable bootstrap that another developer can run on a new machine
 
 ## High-level flow
@@ -34,7 +34,7 @@ Use this repo if you want:
 1. Bootstrap the local platform.
 2. Deploy one or more apps.
 3. Expose external UIs with Kubernetes `Ingress`.
-4. Proxy public hostnames from Docker Nginx to k3d ingress on `8080/8443`.
+4. Proxy hostnames from a local reverse proxy to k3d ingress on `127.0.0.1:8080/8443`.
 
 ## Repo layout
 
@@ -97,6 +97,7 @@ Bootstrap the platform:
 
 ```bash
 cd local-platform
+export TF_VAR_rancher_bootstrap_password='replace-with-a-long-local-password'
 ./scripts/bootstrap-local.sh
 ```
 
@@ -107,6 +108,8 @@ That command:
 - creates the local namespaces
 - creates a local image registry if needed
 - installs ingress-nginx, Argo CD, cert-manager, and Rancher
+- binds k3d ingress to `127.0.0.1:8080` and `127.0.0.1:8443`
+- applies Pod Security labels and ingress NetworkPolicies to app namespaces
 
 If bootstrap fails or a rebuilt Ubuntu server behaves strangely, run the doctor script first:
 
@@ -144,7 +147,7 @@ Use `destroy-local.sh` when you want a full reset of the cluster, registry, and 
 
 ## URLs After Bootstrap
 
-Your Docker Nginx container is expected to own public host ports `80` and `443`. The k3d cluster only binds host ports `8080` and `8443` for Kubernetes ingress.
+The k3d cluster binds Kubernetes ingress to `127.0.0.1:8080` and `127.0.0.1:8443` by default. This matters on machines with a public IP: the cluster ingress bridge should not listen on `0.0.0.0`.
 
 Platform UIs:
 
@@ -153,16 +156,20 @@ Argo CD:  http://argocd.local.cloud
 Rancher:  http://rancher.local.cloud
 ```
 
-Your Docker Nginx container should proxy those hostnames to `http://host.docker.internal:8080` and preserve the original Host header.
+If you run Nginx as a normal bridged Docker container, it may not be able to reach services bound to host localhost. On Linux public-IP hosts, prefer running the reverse proxy in the host network namespace and proxy to `127.0.0.1:8080` or `127.0.0.1:8443`.
+
+If you intentionally expose `80/443`, terminate TLS at the reverse proxy and consider IP allowlisting for Argo CD and Rancher.
 
 Example Docker Nginx config:
 
 - [docs/nginx/local-platform.conf](/Users/henrikjansson/GitHub/local-platform/docs/nginx/local-platform.conf:1)
 
-On Linux Docker, make sure the Nginx container has this host mapping:
+On a public-IP machine, firewall rules should not expose the internal platform ports:
 
-```bash
---add-host=host.docker.internal:host-gateway
+```text
+allow 22 only from your trusted IP
+allow 80/443 only if you intentionally publish apps
+deny 8080, 8443, 5001 from 0.0.0.0/0
 ```
 
 Argo CD initial admin password:
@@ -193,6 +200,7 @@ The local environment defaults to:
 - `server_count = 1`
 - `agent_count = 3`
 - `k3s_image = "rancher/k3s:v1.33.3-k3s1"`
+- `host_bind_address = "127.0.0.1"`
 
 Why the k3s image is pinned:
 
@@ -217,6 +225,8 @@ The bootstrap creates:
 - `local-prod-sim`
 
 These application namespaces are intended to represent local versions of your delivery environments.
+
+Application namespaces are labeled with restricted Pod Security Admission settings and receive default deny-ingress NetworkPolicies. Traffic from `ingress-nginx` and same-namespace pods is allowed.
 
 ## Working with multiple apps
 

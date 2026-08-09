@@ -4,6 +4,7 @@ resource "null_resource" "k3d_cluster" {
     k3s_image    = var.k3s_image
     server_count = var.server_count
     agent_count  = var.agent_count
+    host_bind    = var.host_bind_address
   }
 
   provisioner "local-exec" {
@@ -14,6 +15,7 @@ set -euo pipefail
 
 CLUSTER_NAME="${var.cluster_name}"
 K3S_IMAGE="${var.k3s_image}"
+HOST_BIND_ADDRESS="${var.host_bind_address}"
 DESIRED_K8S_VERSION="$${K3S_IMAGE##*:}"
 DESIRED_K8S_VERSION="$${DESIRED_K8S_VERSION/-k3s/+k3s}"
 
@@ -32,6 +34,19 @@ if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   fi
 fi
 
+if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
+  CURRENT_HTTP_BIND="$(docker port "k3d-$${CLUSTER_NAME}-server-0" 30080/tcp 2>/dev/null || true)"
+  CURRENT_HTTPS_BIND="$(docker port "k3d-$${CLUSTER_NAME}-server-0" 30443/tcp 2>/dev/null || true)"
+
+  if [ -n "$${CURRENT_HTTP_BIND}$${CURRENT_HTTPS_BIND}" ] && {
+    ! printf '%s\n' "$${CURRENT_HTTP_BIND}" | grep -q "$${HOST_BIND_ADDRESS}:8080" ||
+    ! printf '%s\n' "$${CURRENT_HTTPS_BIND}" | grep -q "$${HOST_BIND_ADDRESS}:8443";
+  }; then
+    echo "Recreating cluster $${CLUSTER_NAME} to bind ingress ports to $${HOST_BIND_ADDRESS}."
+    k3d cluster delete "$${CLUSTER_NAME}"
+  fi
+fi
+
 if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   k3d registry create local-registry --port 5001 || true
 
@@ -42,8 +57,8 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --registry-use k3d-local-registry:5000 \
     --k3s-arg "--disable=traefik@server:*" \
     --k3s-arg "--disable=servicelb@server:*" \
-    --port "8080:30080@server:0" \
-    --port "8443:30443@server:0"
+    --port "${var.host_bind_address}:8080:30080@server:0" \
+    --port "${var.host_bind_address}:8443:30443@server:0"
 fi
 SCRIPT
   }
@@ -92,6 +107,14 @@ set -euo pipefail
 
 for ns in ${join(" ", var.namespaces)}; do
   kubectl --context k3d-${var.cluster_name} create namespace "$ns" --dry-run=client -o yaml | kubectl --context k3d-${var.cluster_name} apply -f -
+done
+
+for ns in ${join(" ", var.app_namespaces)}; do
+  kubectl --context k3d-${var.cluster_name} label namespace "$ns" \
+    pod-security.kubernetes.io/enforce=restricted \
+    pod-security.kubernetes.io/audit=restricted \
+    pod-security.kubernetes.io/warn=restricted \
+    --overwrite
 done
 SCRIPT
   }
@@ -162,6 +185,52 @@ spec:
       default:
         cpu: 500m
         memory: 512Mi
+YAML
+done
+SCRIPT
+  }
+}
+
+resource "null_resource" "network_policies" {
+  depends_on = [null_resource.namespaces]
+
+  triggers = {
+    cluster_instance = null_resource.k3d_cluster.id
+  }
+
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+
+    command = <<SCRIPT
+set -euo pipefail
+
+for ns in ${join(" ", var.app_namespaces)}; do
+cat <<YAML | kubectl --context k3d-${var.cluster_name} apply -f -
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: $${ns}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-nginx-and-same-namespace
+  namespace: $${ns}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - podSelector: {}
 YAML
 done
 SCRIPT
@@ -374,7 +443,7 @@ helm repo update rancher-stable
 
 cat > "$${VALUES_FILE}" <<YAML
 hostname: rancher.local.cloud
-bootstrapPassword: admin
+bootstrapPassword: ${var.rancher_bootstrap_password}
 replicas: 1
 ingress:
   enabled: true

@@ -42,3 +42,19 @@ variable "ingress_nginx_version" {
   type        = string
   description = "ingress-nginx Helm chart version to install."
 }
+
+variable "host_bind_address" {
+  type        = string
+  description = "Host address used for k3d ingress port bindings. Use 127.0.0.1 on public-IP machines."
+}
+
+variable "rancher_bootstrap_password" {
+  type        = string
+  description = "Initial Rancher admin bootstrap password."
+  sensitive   = true
+
+  validation {
+    condition     = lower(var.rancher_bootstrap_password) != "admin" && length(var.rancher_bootstrap_password) >= 12
+    error_message = "rancher_bootstrap_password must not be admin and must be at least 12 characters."
+  }
+}
