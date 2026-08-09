@@ -2,6 +2,8 @@
 set -euo pipefail
 
 CONTEXT="${CONTEXT:-k3d-local}"
+ARGOCD_SERVER="${ARGOCD_SERVER:-argocd.local.cloud}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 PASSWORD="${1:-}"
 MANIFEST="${MANIFEST:-gitops/bootstrap/argocd-rbac-devuser.yaml}"
 
@@ -26,12 +28,14 @@ kubectl --context "${CONTEXT}" apply -f "${MANIFEST}"
 kubectl --context "${CONTEXT}" -n argocd rollout restart deployment/argocd-server
 kubectl --context "${CONTEXT}" -n argocd rollout status deployment/argocd-server --timeout=180s
 
-ADMIN_PASSWORD="$(
-  kubectl --context "${CONTEXT}" -n argocd get secret argocd-initial-admin-secret \
-    -o jsonpath='{.data.password}' | base64 -d
-)"
+if [ -z "${ADMIN_PASSWORD}" ]; then
+  ADMIN_PASSWORD="$(
+    kubectl --context "${CONTEXT}" -n argocd get secret argocd-initial-admin-secret \
+      -o jsonpath='{.data.password}' | base64 -d
+  )"
+fi
 
-argocd login argocd.local.cloud \
+argocd login "${ARGOCD_SERVER}" \
   --username admin \
   --password "${ADMIN_PASSWORD}" \
   --grpc-web
