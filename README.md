@@ -241,6 +241,28 @@ Recommended model:
 
 That means the platform repo stays focused on shared infrastructure, while each application keeps its own source code and release history.
 
+## Limited kubeconfigs
+
+You can create a namespace-limited kubeconfig for a developer or automation account.
+
+Example: create a `devuser` config that can manage normal application resources only in `local-dev`:
+
+```bash
+cd local-platform
+./scripts/create-namespace-kubeconfig.sh devuser local-dev
+```
+
+The generated kubeconfig is written under `.secrets/kubeconfigs/`, which is ignored by Git.
+
+Test the permissions:
+
+```bash
+KUBECONFIG=.secrets/kubeconfigs/devuser-local-dev.kubeconfig kubectl auth can-i create deployments
+KUBECONFIG=.secrets/kubeconfigs/devuser-local-dev.kubeconfig kubectl auth can-i create deployments -n local-test
+```
+
+The first check should be allowed. The second should be denied.
+
 ## Add a new app
 
 Create a scaffold:
