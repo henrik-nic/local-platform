@@ -1,7 +1,9 @@
 flowchart TB
   user["Browser / developer"]
-  nginx["Reverse proxy<br/>public 80 / 443 only if intentional<br/>hostname routing"]
-  registry["k3d local registry<br/>localhost:5001"]
+  internet["Public internet"]
+  firewall["Cloud firewall / security group<br/>allow: 80, 443<br/>block: 81, 8080, 8081, 8443, 5001"]
+  npm["Nginx Proxy Manager<br/>public 80 / 443<br/>TLS + hostname routing"]
+  registry["k3d local registry<br/>localhost:5001<br/>not public"]
 
   subgraph repo["local-platform repo"]
     bootstrap["scripts/bootstrap-local.sh"]
@@ -10,8 +12,15 @@ flowchart TB
     envApps["gitops/environments<br/>dev / test / stage / prod"]
   end
 
-  subgraph cluster["k3d-local cluster<br/>k3s rancher/k3s:v1.33.3-k3s1"]
-    server["server-0<br/>control plane<br/>localhost 8080 / 8443<br/>NodePorts 30080 / 30443"]
+  subgraph host["Public-IP VM"]
+    dockerBridge["Docker host bridge<br/>172.17.0.1"]
+
+    subgraph npmNet["Docker network: nginx-proxy-manager_default"]
+      npmContainer["NPM container"]
+    end
+
+    subgraph cluster["k3d-local cluster<br/>k3s rancher/k3s:v1.33.3-k3s1"]
+      server["server-0<br/>control plane<br/>binds 172.17.0.1:8080 / 8443<br/>NodePorts 30080 / 30443"]
     workers["agent-0..2<br/>worker nodes"]
 
     subgraph ingressNs["namespace: ingress-nginx"]
@@ -33,15 +42,20 @@ flowchart TB
     end
 
     subgraph appNs["app namespaces"]
-      dev["local-dev<br/>quota + limits"]
-      test["local-test<br/>quota + limits"]
-      stage["local-staging<br/>quota + limits"]
-      prod["local-prod-sim<br/>quota + limits"]
+      dev["local-dev<br/>restricted PSA<br/>quota + limits<br/>default deny ingress"]
+      test["local-test<br/>restricted PSA<br/>quota + limits<br/>default deny ingress"]
+      stage["local-staging<br/>restricted PSA<br/>quota + limits<br/>default deny ingress"]
+      prod["local-prod-sim<br/>restricted PSA<br/>quota + limits<br/>default deny ingress"]
+    end
     end
   end
 
-  user -->|"argocd.local.cloud / rancher.local.cloud / app hostnames"| nginx
-  nginx -->|"proxy to 127.0.0.1:8080 / 8443"| server
+  user -->|"argocd.local.cloud / rancher.local.cloud / app hostnames"| internet
+  internet -->|"80 / 443 only"| firewall
+  firewall --> npm
+  npm --> npmContainer
+  npmContainer -->|"proxy to http://172.17.0.1:8080<br/>or https://172.17.0.1:8443 for Rancher if needed"| dockerBridge
+  dockerBridge --> server
   server --> ingress
   ingress --> argocdIngress --> argocd
   ingress --> rancherIngress --> rancher
