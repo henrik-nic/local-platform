@@ -3,19 +3,19 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTEXT="${CONTEXT:-k3d-local}"
-APP_NAME="${1:-}"
-REPO_URL="${2:-}"
-SOURCE_PATH="${3:-deploy/overlays/dev}"
-TARGET_REVISION="${4:-main}"
-ENV_NAME="${5:-dev}"
 AUTO_SYNC="${AUTO_SYNC:-1}"
 WAIT="${WAIT:-1}"
 
 usage() {
   cat >&2 <<EOF
-Usage: $0 <app-name> <repo-url> [source-path] [target-revision] [env]
+Usage:
+  $0 <repo-url>
+  $0 <repo-url> [source-path] [target-revision] [env]
+  $0 <app-name> <repo-url> [source-path] [target-revision] [env]
 
-Example:
+Examples:
+  $0 git@github.com:henrik-nic/nicInternaldocs.git
+  $0 git@github.com:henrik-nic/nicInternaldocs.git deploy/overlays/dev
   $0 nicinternaldocs git@github.com:henrik-nic/nicInternaldocs.git deploy/overlays/dev main dev
 
 Environment:
@@ -25,7 +25,32 @@ Environment:
 EOF
 }
 
-if [ -z "${APP_NAME}" ] || [ -z "${REPO_URL}" ]; then
+infer_app_name() {
+  basename "$1" .git \
+    | tr '[:upper:]' '[:lower:]' \
+    | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'
+}
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "$#" -lt 1 ]; then
+  usage
+  exit 1
+fi
+
+if [[ "${1}" == git@* || "${1}" == ssh://* || "${1}" == http://* || "${1}" == https://* ]]; then
+  REPO_URL="${1}"
+  APP_NAME="${APP_NAME:-$(infer_app_name "${REPO_URL}")}"
+  SOURCE_PATH="${2:-deploy/overlays/dev}"
+  TARGET_REVISION="${3:-main}"
+  ENV_NAME="${4:-dev}"
+else
+  APP_NAME="${1}"
+  REPO_URL="${2:-}"
+  SOURCE_PATH="${3:-deploy/overlays/dev}"
+  TARGET_REVISION="${4:-main}"
+  ENV_NAME="${5:-dev}"
+fi
+
+if [ -z "${REPO_URL}" ]; then
   usage
   exit 1
 fi
