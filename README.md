@@ -36,6 +36,10 @@ Use this repo if you want:
 3. Expose external UIs with Kubernetes `Ingress`.
 4. Proxy hostnames from a local reverse proxy to k3d ingress on `127.0.0.1:8080/8443`.
 
+For a colleague-facing Mermaid overview of the platform, routing, ports, bootstrap flow, and app deployment flow, see:
+
+- [docs/infrastructure-mermaid.md](/Users/henrikjansson/GitHub/local-platform/docs/infrastructure-mermaid.md:1)
+
 ## Repo layout
 
 ```text
