@@ -13,14 +13,14 @@ flowchart TB
   end
 
   subgraph host["Public-IP VM"]
-    dockerBridge["Docker host bridge<br/>172.17.0.1"]
+    loopback["Host loopback<br/>127.0.0.1"]
 
-    subgraph npmNet["Docker network: nginx-proxy-manager_default"]
+    subgraph npmNet["Docker host network namespace"]
       npmContainer["NPM container"]
     end
 
     subgraph cluster["k3d-local cluster<br/>k3s rancher/k3s:v1.33.3-k3s1"]
-      server["server-0<br/>control plane<br/>binds 172.17.0.1:8080 / 8443<br/>NodePorts 30080 / 30443"]
+      server["server-0<br/>control plane<br/>binds 127.0.0.1:8080 / 8443<br/>NodePorts 30080 / 30443"]
     workers["agent-0..2<br/>worker nodes"]
 
     subgraph ingressNs["namespace: ingress-nginx"]
@@ -54,8 +54,8 @@ flowchart TB
   internet -->|"80 / 443 only"| firewall
   firewall --> npm
   npm --> npmContainer
-  npmContainer -->|"proxy to http://172.17.0.1:8080<br/>or https://172.17.0.1:8443 for Rancher if needed"| dockerBridge
-  dockerBridge --> server
+  npmContainer -->|"host network proxy to http://127.0.0.1:8080"| loopback
+  loopback --> server
   server --> ingress
   ingress --> argocdIngress --> argocd
   ingress --> rancherIngress --> rancher

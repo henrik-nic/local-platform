@@ -55,13 +55,11 @@ flowchart LR
     subgraph Host[Host / Docker]
         Nginx[Docker Nginx<br/>owns public ports 80 / 443]
         Host8080[host port 8080]
-        Host8443[host port 8443]
         RegistryHost[localhost:5001<br/>local registry]
     end
 
     subgraph K3D[k3d cluster: local]
         NodePortHTTP[NodePort 30080<br/>ingress-nginx HTTP]
-        NodePortHTTPS[NodePort 30443<br/>ingress-nginx HTTPS]
         Ingress[ingress-nginx controller]
 
         ArgoIngress[Ingress host<br/>argocd.local.cloud]
@@ -78,13 +76,10 @@ flowchart LR
     Browser -->|http://rancher.local.cloud:80| Nginx
     Browser -->|http://app-dev.local.cloud:80| Nginx
 
-    Nginx -->|proxy_pass http://host.docker.internal:8080<br/>preserve Host header| Host8080
-    Nginx -. optional HTTPS proxy to host.docker.internal:8443 .-> Host8443
+    Nginx -->|proxy_pass http://127.0.0.1:8080<br/>preserve Host header| Host8080
 
     Host8080 --> NodePortHTTP
-    Host8443 --> NodePortHTTPS
     NodePortHTTP --> Ingress
-    NodePortHTTPS --> Ingress
 
     Ingress --> ArgoIngress --> ArgoSvc
     Ingress --> RancherIngress --> RancherSvc

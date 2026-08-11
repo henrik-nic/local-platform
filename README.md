@@ -34,7 +34,7 @@ Use this repo if you want:
 1. Bootstrap the local platform.
 2. Deploy one or more apps.
 3. Expose external UIs with Kubernetes `Ingress`.
-4. Proxy hostnames from a local reverse proxy to k3d ingress on `127.0.0.1:8080/8443`.
+4. Proxy hostnames from a local reverse proxy to k3d ingress on `127.0.0.1:8080`.
 
 For a colleague-facing Mermaid overview of the platform, routing, ports, bootstrap flow, and app deployment flow, see:
 
@@ -160,9 +160,19 @@ Argo CD:  http://argocd.local.cloud
 Rancher:  http://rancher.local.cloud
 ```
 
-If you run Nginx as a normal bridged Docker container, it may not be able to reach services bound to host localhost. On Linux public-IP hosts, prefer running the reverse proxy in the host network namespace and proxy to `127.0.0.1:8080` or `127.0.0.1:8443`.
+If you run Nginx Proxy Manager as a normal bridged Docker container, it may not be able to reach services bound to host localhost. On Linux public-IP hosts, prefer running the reverse proxy in the host network namespace and proxy to `127.0.0.1:8080`.
 
-If you intentionally expose `80/443`, terminate TLS at the reverse proxy and consider IP allowlisting for Argo CD and Rancher.
+If you intentionally expose `80/443`, terminate TLS at the reverse proxy and consider IP allowlisting for Argo CD and Rancher. Argo CD and Rancher should both use HTTP upstreams from the reverse proxy to k3d ingress:
+
+```text
+Scheme: http
+Forward Hostname/IP: 127.0.0.1
+Forward Port: 8080
+```
+
+For Docker-based Nginx Proxy Manager on Ubuntu, use host networking so it can reach the localhost-only k3d ingress bridge:
+
+- [docs/nginx/npm-compose.example.yml](docs/nginx/npm-compose.example.yml)
 
 Example Docker Nginx config:
 

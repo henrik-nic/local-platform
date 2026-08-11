@@ -425,6 +425,7 @@ resource "null_resource" "rancher" {
   triggers = {
     cert_manager_instance     = null_resource.cert_manager.id
     rancher_version           = var.rancher_version
+    proxy_tls_mode            = "external-v1"
     scheduling_policy_version = "control-plane-ingress-v2"
   }
 
@@ -445,11 +446,10 @@ cat > "$${VALUES_FILE}" <<YAML
 hostname: rancher.local.cloud
 bootstrapPassword: ${var.rancher_bootstrap_password}
 replicas: 1
+tls: external
 ingress:
   enabled: true
   ingressClassName: nginx
-  tls:
-    source: rancher
 nodeSelector:
   node-role.kubernetes.io/control-plane: "true"
 YAML

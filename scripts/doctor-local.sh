@@ -72,6 +72,28 @@ check_port() {
   fi
 }
 
+check_ingress_route() {
+  local name="$1"
+  local host="$2"
+  local expected="$3"
+
+  if ! have curl; then
+    warn "curl is missing; skipped ${name} ingress route check"
+    return
+  fi
+
+  local status
+  status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+    -H "Host: ${host}" \
+    "http://127.0.0.1:8080/" 2>/dev/null || true)"
+
+  if printf '%s\n' "${expected}" | grep -qx "${status}"; then
+    pass "${name} is reachable through localhost ingress (${status})"
+  else
+    warn "${name} localhost ingress returned ${status:-no response}; expected ${expected}"
+  fi
+}
+
 section() {
   printf '\n== %s ==\n' "$1"
 }
@@ -137,6 +159,13 @@ if have kubectl; then
       printf '\nPods in %s:\n' "${namespace}"
       kubectl --context "${CONTEXT}" get pods -n "${namespace}" -o wide 2>/dev/null || true
     done
+
+    printf '\nIngress routes:\n'
+    kubectl --context "${CONTEXT}" get ingress -A -o wide 2>/dev/null || true
+
+    section "Local ingress HTTP"
+    check_ingress_route "Argo CD" "argocd.local.cloud" "200"
+    check_ingress_route "Rancher" "rancher.local.cloud" "200"
   else
     warn "Kubernetes API is not reachable through ${CONTEXT}"
   fi
