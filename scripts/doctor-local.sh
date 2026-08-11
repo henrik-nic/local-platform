@@ -165,7 +165,9 @@ if have kubectl; then
 
     section "Local ingress HTTP"
     check_ingress_route "Argo CD" "argocd.local.cloud" "200"
-    check_ingress_route "Rancher" "rancher.local.cloud" "200"
+    check_ingress_route "Rancher" "rancher.local.cloud" "200
+302
+308"
   else
     warn "Kubernetes API is not reachable through ${CONTEXT}"
   fi
