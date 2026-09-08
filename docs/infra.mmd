@@ -1,7 +1,7 @@
 flowchart TB
   user["Browser / developer"]
   internet["Public internet"]
-  firewall["Cloud firewall / security group<br/>allow: 80, 443<br/>block: 81, 8080, 8081, 8443, 5001"]
+  firewall["Cloud firewall / security group<br/>allow: 80, 443<br/>block: 81, 6443, 8080, 8081, 8443, 5001"]
   npm["Nginx Proxy Manager<br/>public 80 / 443<br/>TLS + hostname routing"]
   registry["k3d local registry<br/>localhost:5001<br/>not public"]
 
@@ -20,8 +20,8 @@ flowchart TB
     end
 
     subgraph cluster["k3d-local cluster<br/>k3s rancher/k3s:v1.33.3-k3s1"]
-      server["server-0<br/>control plane<br/>binds 127.0.0.1:8080 / 8443<br/>NodePorts 30080 / 30443"]
-    workers["agent-0..2<br/>worker nodes"]
+      server["server-0<br/>control plane<br/>API 127.0.0.1:6443<br/>ingress 127.0.0.1:8080 / 8443<br/>NodePorts 30080 / 30443"]
+    workers["agent-0..1<br/>worker nodes"]
 
     subgraph ingressNs["namespace: ingress-nginx"]
       ingress["ingress-nginx controller<br/>default IngressClass<br/>NodePort service"]

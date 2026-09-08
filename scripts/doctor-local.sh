@@ -129,6 +129,7 @@ check_url "cert-manager install manifest" "https://github.com/cert-manager/cert-
 section "Host ports"
 warn "host ports 80 and 443 are expected to be owned by your Docker Nginx container"
 check_port 5001
+check_port 6443
 check_port 8080
 check_port 8443
 

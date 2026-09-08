@@ -48,6 +48,16 @@ variable "host_bind_address" {
   description = "Host address used for k3d ingress port bindings. Use 127.0.0.1 on public-IP machines."
 }
 
+variable "kube_api_bind_address" {
+  type        = string
+  description = "Host address used for the Kubernetes API server port. Use 127.0.0.1 and SSH tunneling on public-IP machines."
+}
+
+variable "kube_api_port" {
+  type        = number
+  description = "Host port used for the Kubernetes API server."
+}
+
 variable "rancher_bootstrap_password" {
   type        = string
   description = "Initial Rancher admin bootstrap password."

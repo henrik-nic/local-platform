@@ -1,4 +1,9 @@
 cluster_name = "local"
 server_count = 1
 k3s_image   = "rancher/k3s:v1.33.3-k3s1"
-agent_count  = 3
+agent_count  = 2
+
+# Keep these on localhost for public-IP machines.
+host_bind_address     = "127.0.0.1"
+kube_api_bind_address = "127.0.0.1"
+kube_api_port         = 6443

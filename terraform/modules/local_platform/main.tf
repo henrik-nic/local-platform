@@ -5,6 +5,8 @@ resource "null_resource" "k3d_cluster" {
     server_count = var.server_count
     agent_count  = var.agent_count
     host_bind    = var.host_bind_address
+    api_bind     = var.kube_api_bind_address
+    api_port     = var.kube_api_port
   }
 
   provisioner "local-exec" {
@@ -16,6 +18,8 @@ set -euo pipefail
 CLUSTER_NAME="${var.cluster_name}"
 K3S_IMAGE="${var.k3s_image}"
 HOST_BIND_ADDRESS="${var.host_bind_address}"
+KUBE_API_BIND_ADDRESS="${var.kube_api_bind_address}"
+KUBE_API_PORT="${var.kube_api_port}"
 DESIRED_K8S_VERSION="$${K3S_IMAGE##*:}"
 DESIRED_K8S_VERSION="$${DESIRED_K8S_VERSION/-k3s/+k3s}"
 
@@ -37,12 +41,14 @@ fi
 if k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
   CURRENT_HTTP_BIND="$(docker port "k3d-$${CLUSTER_NAME}-server-0" 30080/tcp 2>/dev/null || true)"
   CURRENT_HTTPS_BIND="$(docker port "k3d-$${CLUSTER_NAME}-server-0" 30443/tcp 2>/dev/null || true)"
+  CURRENT_API_BIND="$(docker port "k3d-$${CLUSTER_NAME}-serverlb" 6443/tcp 2>/dev/null || true)"
 
-  if [ -n "$${CURRENT_HTTP_BIND}$${CURRENT_HTTPS_BIND}" ] && {
+  if [ -n "$${CURRENT_HTTP_BIND}$${CURRENT_HTTPS_BIND}$${CURRENT_API_BIND}" ] && {
     ! printf '%s\n' "$${CURRENT_HTTP_BIND}" | grep -q "$${HOST_BIND_ADDRESS}:8080" ||
-    ! printf '%s\n' "$${CURRENT_HTTPS_BIND}" | grep -q "$${HOST_BIND_ADDRESS}:8443";
+    ! printf '%s\n' "$${CURRENT_HTTPS_BIND}" | grep -q "$${HOST_BIND_ADDRESS}:8443" ||
+    ! printf '%s\n' "$${CURRENT_API_BIND}" | grep -q "$${KUBE_API_BIND_ADDRESS}:$${KUBE_API_PORT}";
   }; then
-    echo "Recreating cluster $${CLUSTER_NAME} to bind ingress ports to $${HOST_BIND_ADDRESS}."
+    echo "Recreating cluster $${CLUSTER_NAME} to bind ingress to $${HOST_BIND_ADDRESS} and Kubernetes API to $${KUBE_API_BIND_ADDRESS}:$${KUBE_API_PORT}."
     k3d cluster delete "$${CLUSTER_NAME}"
   fi
 fi
@@ -54,6 +60,7 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --image "$${K3S_IMAGE}" \
     --servers ${var.server_count} \
     --agents ${var.agent_count} \
+    --api-port "${var.kube_api_bind_address}:${var.kube_api_port}" \
     --registry-use k3d-local-registry:5000 \
     --k3s-arg "--disable=traefik@server:*" \
     --k3s-arg "--disable=servicelb@server:*" \

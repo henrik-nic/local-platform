@@ -19,7 +19,7 @@ variable "k3s_image" {
 variable "agent_count" {
   type        = number
   description = "Number of k3d agent nodes to create."
-  default     = 3
+  default     = 2
 }
 
 variable "namespaces" {
@@ -70,6 +70,18 @@ variable "host_bind_address" {
   type        = string
   description = "Host address used for k3d ingress port bindings. Keep this on localhost for public-IP machines."
   default     = "127.0.0.1"
+}
+
+variable "kube_api_bind_address" {
+  type        = string
+  description = "Host address used for the Kubernetes API server port. Keep this on localhost and use an SSH tunnel for remote kubectl access."
+  default     = "127.0.0.1"
+}
+
+variable "kube_api_port" {
+  type        = number
+  description = "Host port used for the Kubernetes API server."
+  default     = 6443
 }
 
 variable "rancher_bootstrap_password" {

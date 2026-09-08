@@ -2,13 +2,14 @@
 
 `local-platform` is a small local Kubernetes platform for development and testing.
 
-It creates a local `k3d` cluster with one control-plane node and three worker nodes. The hardened default keeps Kubernetes ingress bound to localhost so a public-IP host does not expose the cluster by accident.
+It creates a local `k3d` cluster with one control-plane node and two worker nodes. The hardened default keeps Kubernetes ingress and the Kubernetes API bound to localhost so a public-IP host does not expose the cluster by accident.
 
 ## What this platform includes
 
 - `k3d` for the local Kubernetes cluster
 - a local Docker registry for app images
 - `ingress-nginx` inside Kubernetes, exposed only on localhost host ports `8080` and `8443`
+- Kubernetes API access on localhost port `6443`
 - `Argo CD` for GitOps deployments
 - `cert-manager` and `Rancher` for cluster and workload visualization
 - pre-created namespaces for `dev`, `test`, `stage`, and `prod-sim`, with app namespace Pod Security labels, quotas, limits, and default ingress isolation
@@ -18,7 +19,7 @@ What is deliberately not installed by default:
 - MetalLB
 - Traefik
 
-If you intentionally publish apps on `80` and `443`, put a reverse proxy in front of the localhost-only k3d ingress bridge. On a public-IP machine, do not expose `8080`, `8443`, or the local registry directly.
+If you intentionally publish apps on `80` and `443`, put a reverse proxy in front of the localhost-only k3d ingress bridge. On a public-IP machine, do not expose `6443`, `8080`, `8443`, or the local registry directly.
 
 ## Who this is for
 
@@ -113,6 +114,7 @@ That command:
 - creates a local image registry if needed
 - installs ingress-nginx, Argo CD, cert-manager, and Rancher
 - binds k3d ingress to `127.0.0.1:8080` and `127.0.0.1:8443`
+- binds the Kubernetes API to `127.0.0.1:6443`
 - applies Pod Security labels and ingress NetworkPolicies to app namespaces
 
 If bootstrap fails or a rebuilt Ubuntu server behaves strangely, run the doctor script first:
@@ -151,7 +153,7 @@ Use `destroy-local.sh` when you want a full reset of the cluster, registry, and 
 
 ## URLs After Bootstrap
 
-The k3d cluster binds Kubernetes ingress to `127.0.0.1:8080` and `127.0.0.1:8443` by default. This matters on machines with a public IP: the cluster ingress bridge should not listen on `0.0.0.0`.
+The k3d cluster binds Kubernetes ingress to `127.0.0.1:8080` and `127.0.0.1:8443` by default. It also binds the Kubernetes API to `127.0.0.1:6443`. This matters on machines with a public IP: neither the cluster ingress bridge nor the Kubernetes API should listen on `0.0.0.0`.
 
 Platform UIs:
 
@@ -184,7 +186,32 @@ On a public-IP machine, firewall rules should not expose the internal platform p
 allow 22 only from your trusted IP
 allow 80/443 only if you intentionally publish apps
 deny 8080, 8443, 5001 from 0.0.0.0/0
+deny 6443 from 0.0.0.0/0
 ```
+
+## Remote kubectl access
+
+The Kubernetes API already uses HTTPS. For a public 8x16 server, keep it bound to `127.0.0.1:6443` and reach it through SSH instead of exposing it directly.
+
+On your local machine, open a tunnel:
+
+```bash
+ssh -N -L 6443:127.0.0.1:6443 <user>@<server-ip-or-hostname>
+```
+
+On the server, copy out the k3d kubeconfig:
+
+```bash
+k3d kubeconfig get local > .secrets/kubeconfigs/local-admin.kubeconfig
+```
+
+Use that kubeconfig on your local machine while the SSH tunnel is running:
+
+```bash
+KUBECONFIG=local-admin.kubeconfig kubectl get nodes
+```
+
+The kubeconfig server should be `https://127.0.0.1:6443`, which points at your local tunnel endpoint.
 
 Argo CD initial admin password:
 
@@ -212,9 +239,11 @@ The local environment defaults to:
 
 - `cluster_name = "local"`
 - `server_count = 1`
-- `agent_count = 3`
+- `agent_count = 2`
 - `k3s_image = "rancher/k3s:v1.33.3-k3s1"`
 - `host_bind_address = "127.0.0.1"`
+- `kube_api_bind_address = "127.0.0.1"`
+- `kube_api_port = 6443`
 
 Why the k3s image is pinned:
 

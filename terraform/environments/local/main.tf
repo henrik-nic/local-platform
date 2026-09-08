@@ -22,5 +22,7 @@ module "local_platform" {
   rancher_version            = var.rancher_version
   ingress_nginx_version      = var.ingress_nginx_version
   host_bind_address          = var.host_bind_address
+  kube_api_bind_address      = var.kube_api_bind_address
+  kube_api_port              = var.kube_api_port
   rancher_bootstrap_password = var.rancher_bootstrap_password
 }

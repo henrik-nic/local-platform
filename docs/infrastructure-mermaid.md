@@ -19,7 +19,6 @@ flowchart LR
         Server[server-0<br/>control-plane]
         Agent0[agent-0<br/>worker]
         Agent1[agent-1<br/>worker]
-        Agent2[agent-2<br/>worker]
 
         subgraph PlatformNS[platform namespaces]
             IngressNginx[ingress-nginx<br/>NodePort 30080 / 30443]
@@ -54,12 +53,14 @@ flowchart LR
 
     subgraph Host[Host / Docker]
         Nginx[Docker Nginx<br/>owns public ports 80 / 443]
+        Host6443[host port 6443<br/>Kubernetes API]
         Host8080[host port 8080]
         RegistryHost[localhost:5001<br/>local registry]
     end
 
     subgraph K3D[k3d cluster: local]
         NodePortHTTP[NodePort 30080<br/>ingress-nginx HTTP]
+        APIServer[Kubernetes API<br/>HTTPS]
         Ingress[ingress-nginx controller]
 
         ArgoIngress[Ingress host<br/>argocd.local.cloud]
@@ -75,9 +76,11 @@ flowchart LR
     Browser -->|http://argocd.local.cloud:80| Nginx
     Browser -->|http://rancher.local.cloud:80| Nginx
     Browser -->|http://app-dev.local.cloud:80| Nginx
+    Browser -->|kubectl through SSH tunnel<br/>https://127.0.0.1:6443| Host6443
 
     Nginx -->|proxy_pass http://127.0.0.1:8080<br/>preserve Host header| Host8080
 
+    Host6443 --> APIServer
     Host8080 --> NodePortHTTP
     NodePortHTTP --> Ingress
 
@@ -97,9 +100,9 @@ flowchart TD
     Apply[terraform apply -auto-approve]
 
     CreateRegistry[Create k3d local-registry<br/>host port 5001]
-    CreateCluster[Create k3d cluster local<br/>1 server, 3 agents<br/>k3s rancher/k3s:v1.33.3-k3s1]
+    CreateCluster[Create k3d cluster local<br/>1 server, 2 agents<br/>k3s rancher/k3s:v1.33.3-k3s1]
     DisableDefaults[Disable Traefik and servicelb]
-    BindPorts[Bind host 8080 -> NodePort 30080<br/>Bind host 8443 -> NodePort 30443]
+    BindPorts[Bind host 6443 -> Kubernetes API<br/>Bind host 8080 -> NodePort 30080<br/>Bind host 8443 -> NodePort 30443]
     LabelNodes[Label server as control-plane<br/>label agents as workers]
     Namespaces[Create namespaces<br/>argocd, cert-manager, cattle-system,<br/>ingress-nginx, local-dev, local-test,<br/>local-staging, local-prod-sim]
     Quotas[Apply ResourceQuota and LimitRange<br/>to app namespaces]
@@ -159,6 +162,7 @@ flowchart TD
 ## Operating notes
 
 - Public host ports `80` and `443` belong to the separate Docker Nginx container, not Kubernetes.
+- The Kubernetes API is HTTPS on `127.0.0.1:6443`; use an SSH tunnel for local-machine `kubectl`.
 - Kubernetes ingress is reached through host ports `8080` and `8443`.
 - Inside k3d, ingress-nginx uses NodePorts `30080` and `30443`.
 - The local image registry is pushed from the host as `localhost:5001` and pulled inside the cluster as `k3d-local-registry:5000`.
