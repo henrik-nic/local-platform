@@ -58,6 +58,11 @@ variable "kube_api_port" {
   description = "Host port used for the Kubernetes API server."
 }
 
+variable "kube_api_tls_san" {
+  type        = string
+  description = "Optional DNS name or IP address added to the Kubernetes API server certificate. Set this to the address used by remote kubectl clients."
+}
+
 variable "rancher_bootstrap_password" {
   type        = string
   description = "Initial Rancher admin bootstrap password."

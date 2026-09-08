@@ -24,5 +24,6 @@ module "local_platform" {
   host_bind_address          = var.host_bind_address
   kube_api_bind_address      = var.kube_api_bind_address
   kube_api_port              = var.kube_api_port
+  kube_api_tls_san           = var.kube_api_tls_san
   rancher_bootstrap_password = var.rancher_bootstrap_password
 }

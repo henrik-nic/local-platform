@@ -84,6 +84,12 @@ variable "kube_api_port" {
   default     = 6443
 }
 
+variable "kube_api_tls_san" {
+  type        = string
+  description = "Optional DNS name or IP address added to the Kubernetes API server certificate. Set this to the public or private address used by remote kubectl clients."
+  default     = ""
+}
+
 variable "rancher_bootstrap_password" {
   type        = string
   description = "Initial Rancher admin bootstrap password. Override with TF_VAR_rancher_bootstrap_password."

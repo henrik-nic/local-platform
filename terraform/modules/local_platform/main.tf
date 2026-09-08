@@ -7,6 +7,7 @@ resource "null_resource" "k3d_cluster" {
     host_bind    = var.host_bind_address
     api_bind     = var.kube_api_bind_address
     api_port     = var.kube_api_port
+    api_tls_san  = var.kube_api_tls_san
   }
 
   provisioner "local-exec" {
@@ -20,6 +21,11 @@ K3S_IMAGE="${var.k3s_image}"
 HOST_BIND_ADDRESS="${var.host_bind_address}"
 KUBE_API_BIND_ADDRESS="${var.kube_api_bind_address}"
 KUBE_API_PORT="${var.kube_api_port}"
+KUBE_API_TLS_SAN="${var.kube_api_tls_san}"
+K3S_TLS_SAN_ARGS=()
+if [ -n "$${KUBE_API_TLS_SAN}" ]; then
+  K3S_TLS_SAN_ARGS+=(--k3s-arg "--tls-san=$${KUBE_API_TLS_SAN}@server:*")
+fi
 DESIRED_K8S_VERSION="$${K3S_IMAGE##*:}"
 DESIRED_K8S_VERSION="$${DESIRED_K8S_VERSION/-k3s/+k3s}"
 
@@ -64,6 +70,7 @@ if ! k3d cluster list | grep -q "^$${CLUSTER_NAME} "; then
     --registry-use k3d-local-registry:5000 \
     --k3s-arg "--disable=traefik@server:*" \
     --k3s-arg "--disable=servicelb@server:*" \
+    "$${K3S_TLS_SAN_ARGS[@]}" \
     --port "${var.host_bind_address}:8080:30080@server:0" \
     --port "${var.host_bind_address}:8443:30443@server:0"
 fi
