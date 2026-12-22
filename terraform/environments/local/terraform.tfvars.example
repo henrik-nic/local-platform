@@ -7,4 +7,4 @@ agent_count  = 2
 host_bind_address     = "127.0.0.1"
 kube_api_bind_address = "127.0.0.1"
 kube_api_port         = 6443
-kube_api_tls_san      = "193.93.249.123"
+kube_api_tls_san      = "CHANGE_ME"
